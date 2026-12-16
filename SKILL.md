@@ -1,5 +1,6 @@
 ---
 name: article-to-docx
+version: "1.1.0"
 description: 提取微信公众号文章（mp.weixin.qq.com）或知乎专栏文章（zhuanlan.zhihu.com/p/...）内容，清洗去引流、保留并转码内嵌图片、转换公式与代码块，进行排版与轻度语义优化并逐条记录改动，最终生成排版规范的 Word（.docx）文档。只要用户提供公众号链接、微信文章链接、知乎专栏链接，或提到把文章转 Word、转 doc/docx、提取保存文章归档，都应立即使用此 skill。
 license: MIT
 compatibility: Python 3.10+, pandoc 3+, rsvg-convert (optional for SVG), Google Chrome/Chromium (optional for browser fallback)

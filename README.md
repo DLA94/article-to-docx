@@ -8,7 +8,8 @@
   </p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License: MIT" /></a>
-    <a href="https://github.com/DLA94/article-to-docx/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-brightgreen.svg?style=flat-square" alt="Release v1.0.0" /></a>
+    <a href="https://github.com/DLA94/article-to-docx/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-brightgreen.svg?style=flat-square" alt="Release v1.1.0" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.1.0-F26A4F?style=flat-square" alt="Changelog" /></a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/Pandoc-3.x-4B5563?style=flat-square" alt="Pandoc 3.x" />
     <img src="https://img.shields.io/badge/Source-WeChat%20%7C%20Zhihu-07C160?style=flat-square" alt="WeChat & Zhihu" />
@@ -19,7 +20,8 @@
     <a href="#prerequisites">环境依赖</a> ·
     <a href="#usage">使用指南</a> ·
     <a href="#output-structure">输出结构</a> ·
-    <a href="#compliance">注意事项与合规边界</a>
+    <a href="#compliance">注意事项与合规边界</a> ·
+    <a href="CHANGELOG.md">更新日志</a>
   </p>
 </div>
 
@@ -72,7 +74,7 @@
 
 ```text
 请帮我下载并安装这个 skill 安装包：
-https://github.com/DLA94/article-to-docx/releases/download/v1.0.0/article-to-docx.skill
+https://github.com/DLA94/article-to-docx/releases/download/v1.1.0/article-to-docx.skill
 请将其解压安装到 ~/.agents/skills/article-to-docx，并执行 bash ~/.agents/skills/article-to-docx/scripts/setup.sh 完成依赖初始化。
 ```
 
@@ -207,7 +209,8 @@ output/2026-xx-xx_文章标题/
 
 ```text
 article-to-docx/
-├── SKILL.md                   # Skill 主指令与工作流定义
+├── SKILL.md                   # Skill 主指令与工作流定义（v1.1.0）
+├── CHANGELOG.md / CHANGELOG.en.md # 中 / 英文更新日志
 ├── README.md / README.en.md   # 中 / 英文说明文档
 ├── LICENSE                    # MIT 许可证
 ├── requirements.txt           # Python 依赖清单

@@ -8,7 +8,8 @@
   </p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License: MIT" /></a>
-    <a href="https://github.com/DLA94/article-to-docx/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-brightgreen.svg?style=flat-square" alt="Release v1.0.0" /></a>
+    <a href="https://github.com/DLA94/article-to-docx/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-brightgreen.svg?style=flat-square" alt="Release v1.1.0" /></a>
+    <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/Changelog-v1.1.0-F26A4F?style=flat-square" alt="Changelog" /></a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/Pandoc-3.x-4B5563?style=flat-square" alt="Pandoc 3.x" />
     <img src="https://img.shields.io/badge/Source-WeChat%20%7C%20Zhihu-07C160?style=flat-square" alt="WeChat & Zhihu" />
@@ -19,7 +20,8 @@
     <a href="#prerequisites">Prerequisites</a> ·
     <a href="#usage">Usage</a> ·
     <a href="#output-structure">Output Structure</a> ·
-    <a href="#compliance">Notes &amp; Compliance</a>
+    <a href="#compliance">Notes &amp; Compliance</a> ·
+    <a href="CHANGELOG.en.md">Changelog</a>
   </p>
 </div>
 
@@ -72,7 +74,7 @@ Please install the article-to-docx skill from https://github.com/DLA94/article-t
 
 ```text
 Please download and install this skill package:
-https://github.com/DLA94/article-to-docx/releases/download/v1.0.0/article-to-docx.skill
+https://github.com/DLA94/article-to-docx/releases/download/v1.1.0/article-to-docx.skill
 Extract it into ~/.agents/skills/article-to-docx and run `bash ~/.agents/skills/article-to-docx/scripts/setup.sh` to initialize dependencies.
 ```
 
@@ -207,7 +209,8 @@ output/2026-xx-xx_<Article_Title>/
 
 ```text
 article-to-docx/
-├── SKILL.md                   # Core skill instructions & workflow
+├── SKILL.md                   # Core skill instructions & workflow (v1.1.0)
+├── CHANGELOG.md / CHANGELOG.en.md # Bilingual changelog (ZH / EN)
 ├── README.md / README.en.md   # Bilingual documentation
 ├── LICENSE                    # MIT License
 ├── requirements.txt           # Python dependencies

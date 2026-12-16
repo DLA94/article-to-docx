@@ -261,36 +261,43 @@ def export_blocks(clean_raw_html: str) -> list[dict[str, Any]]:
     return result
 
 
+def _match_raw_prefix(raw_full: str, pat: re.Pattern[str]) -> str:
+    """Return the exact leading prefix in raw_full up to the last capturing group of pat."""
+    stripped = raw_full.lstrip()
+    lead_len = len(raw_full) - len(stripped)
+    m = pat.match(stripped)
+    if not m or not m.lastindex:
+        return ""
+    return raw_full[: lead_len + m.start(m.lastindex)]
+
+
 def _replace_leading_text_in_tag(tag: Tag, old_prefix: str, new_prefix: str) -> bool:
-    """Replace leading prefix across first non-empty text node(s) inside heading tag."""
+    """Replace leading prefix across leading text node(s) inside heading tag."""
     full = tag.get_text()
     if not full.startswith(old_prefix):
         return False
 
     remaining = len(old_prefix)
-    first_node: NavigableString | None = None
+    inserted = False
     for node in list(tag.descendants):
         if isinstance(node, NavigableString):
             s = str(node)
             if not s:
                 continue
-            if first_node is None and not s.strip():
-                node.replace_with(NavigableString(""))
-                continue
-            if first_node is None:
-                first_node = node
             if len(s) <= remaining:
                 remaining -= len(s)
-                if node is first_node:
+                if not inserted:
                     node.replace_with(NavigableString(new_prefix))
+                    inserted = True
                 else:
                     node.replace_with(NavigableString(""))
                 if remaining == 0:
                     return True
             else:
                 tail = s[remaining:]
-                if node is first_node:
+                if not inserted:
                     node.replace_with(NavigableString(new_prefix + tail))
+                    inserted = True
                 else:
                     node.replace_with(NavigableString(tail))
                 return True
@@ -390,7 +397,7 @@ def normalize_heading_numbers(
                     EditRecord(bid, "heading_level", "标题层级", f"<{old_tag}> {text}", f"<h4> {text}", "三级编号标题对齐为四级标题（h4）", True)
                 )
             if text != new_full:
-                old_prefix = raw_full[: len(raw_full) - len(rest)] if raw_full.endswith(rest) else ""
+                old_prefix = _match_raw_prefix(raw_full, _H4_DOT_RE)
                 if old_prefix and _replace_leading_text_in_tag(tag, old_prefix, f"{num_str} "):
                     records.append(
                         EditRecord(bid, "heading_num", "标题序号", text, new_full, f"规范三级编号间距（{num_str}）", True)
@@ -410,7 +417,7 @@ def normalize_heading_numbers(
                     EditRecord(bid, "heading_level", "标题层级", f"<{old_tag}> {text}", f"<h3> {text}", "二级编号标题对齐为三级标题（h3）", True)
                 )
             if text != new_full:
-                old_prefix = raw_full[: len(raw_full) - len(rest)] if raw_full.endswith(rest) else ""
+                old_prefix = _match_raw_prefix(raw_full, _H3_DOT_RE)
                 if old_prefix and _replace_leading_text_in_tag(tag, old_prefix, f"{num_str} "):
                     records.append(
                         EditRecord(bid, "heading_num", "标题序号", text, new_full, f"规范二级编号间距（{num_str}）", True)
@@ -431,7 +438,7 @@ def normalize_heading_numbers(
                     EditRecord(bid, "heading_level", "标题层级", f"<{old_tag}> {text}", f"<h2> {text}", "一级编号标题对齐为二级标题（h2）", True)
                 )
             if text != new_full:
-                old_prefix = raw_full[: len(raw_full) - len(rest)] if raw_full.endswith(rest) else ""
+                old_prefix = _match_raw_prefix(raw_full, _H2_ARABIC_RE)
                 if old_prefix and _replace_leading_text_in_tag(tag, old_prefix, f"{num}. "):
                     records.append(
                         EditRecord(bid, "heading_num", "标题序号", text, new_full, f"规范一级编号格式（{num}.）", True)
@@ -447,20 +454,28 @@ def normalize_heading_numbers(
                     num = parse_chinese_number(m.group(1))
                     if num is not None:
                         rest = m.group(2).strip()
-                        new_full = f"{num}. {rest}"
-                        if tag.name != "h2":
-                            old_tag = tag.name
-                            tag.name = "h2"
-                            block_map[bid] = ("h2", True, tag)
-                            records.append(
-                                EditRecord(bid, "heading_level", "标题层级", f"<{old_tag}> {text}", f"<h2> {text}", "一级编号标题对齐为二级标题（h2）", True)
-                            )
-                        old_prefix = raw_full[: len(raw_full) - len(rest)]
-                        if text != new_full and _replace_leading_text_in_tag(tag, old_prefix, f"{num}. "):
-                            records.append(
-                                EditRecord(bid, "heading_num", "标题序号", text, new_full, f"二级标题序号统一为阿拉伯数字（{num}.）", True)
-                            )
-                        h2_seq = num
+                        old_prefix = _match_raw_prefix(raw_full, pat)
+                        if kind == "h3" and h2_seq > 0:
+                            new_prefix = f"{h2_seq}.{num} "
+                            new_full = f"{new_prefix}{rest}"
+                            if old_prefix and text != new_full and _replace_leading_text_in_tag(tag, old_prefix, new_prefix):
+                                records.append(
+                                    EditRecord(bid, "heading_num", "标题序号", text, new_full, f"三级标题序号统一为 {h2_seq}.{num}", True)
+                                )
+                        else:
+                            new_full = f"{num}. {rest}"
+                            if tag.name != "h2":
+                                old_tag = tag.name
+                                tag.name = "h2"
+                                block_map[bid] = ("h2", True, tag)
+                                records.append(
+                                    EditRecord(bid, "heading_level", "标题层级", f"<{old_tag}> {text}", f"<h2> {text}", "一级编号标题对齐为二级标题（h2）", True)
+                                )
+                            if old_prefix and text != new_full and _replace_leading_text_in_tag(tag, old_prefix, f"{num}. "):
+                                records.append(
+                                    EditRecord(bid, "heading_num", "标题序号", text, new_full, f"二级标题序号统一为阿拉伯数字（{num}.）", True)
+                                )
+                            h2_seq = num
                         matched_h2 = True
                     break
         if matched_h2:
@@ -476,7 +491,8 @@ def normalize_heading_numbers(
                         rest = m.group(2).strip()
                         new_prefix = f"{h2_seq}.{sub_n} " if h2_seq > 0 else f"{sub_n}. "
                         new_full = f"{new_prefix}{rest}"
-                        if _replace_leading_text_in_tag(tag, raw_full[: len(raw_full) - len(rest)], new_prefix):
+                        old_prefix = _match_raw_prefix(raw_full, pat)
+                        if old_prefix and _replace_leading_text_in_tag(tag, old_prefix, new_prefix):
                             records.append(
                                 EditRecord(bid, "heading_num", "标题序号", text, new_full, f"三级标题序号统一为 {new_prefix.strip()}", True)
                             )
@@ -897,6 +913,11 @@ def apply_edits(
     return (applied, unapplied)
 
 
+_CONFLICT_H2_RE = re.compile(r"^(\d+)\.\s+(.+)$")
+_CONFLICT_H3_RE = re.compile(r"^(\d+)\.(\d+)\s+(.+)$")
+_CONFLICT_H4_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)\s+(.+)$")
+
+
 def resolve_heading_conflicts(
     root: Tag,
     block_map: dict[str, tuple[str, bool, Tag]],
@@ -915,7 +936,7 @@ def resolve_heading_conflicts(
     for idx, (_bid, kind, tag) in enumerate(active):
         if kind == "h2":
             t = re.sub(r"\s+", " ", tag.get_text()).strip()
-            m2 = re.match(r"^(\d+)\.\s+", t)
+            m2 = _CONFLICT_H2_RE.match(t)
             if m2:
                 h2_nums_by_idx[idx] = int(m2.group(1))
 
@@ -926,6 +947,7 @@ def resolve_heading_conflicts(
     sub_h3_counter = 0
     sub_h4_counter = 0
     in_demoted_h2_seq = False
+    last_inner_n2 = 0
 
     def _next_unused_h3_b(a: int) -> int:
         b = max(1, sub_h3_counter + 1)
@@ -948,9 +970,10 @@ def resolve_heading_conflicts(
             continue
 
         if kind == "h2":
-            m2 = re.match(r"^(\d+)\.\s+(.+)$", text)
+            m2 = _CONFLICT_H2_RE.match(text)
             if not m2:
                 in_demoted_h2_seq = False
+                last_inner_n2 = 0
                 continue
             n2 = int(m2.group(1))
             rest = m2.group(2).strip()
@@ -959,12 +982,17 @@ def resolve_heading_conflicts(
                 cur_h2_num > 0
                 and (
                     n2 <= cur_h2_num
-                    or (in_demoted_h2_seq and n2 in later_h2_nums)
+                    or (
+                        in_demoted_h2_seq
+                        and n2 == last_inner_n2 + 1
+                        and (n2 in later_h2_nums or (cur_h2_num + 1) in later_h2_nums)
+                    )
                 )
             )
             if is_inner_seq:
                 in_demoted_h2_seq = True
-                old_prefix = raw_full[: len(raw_full) - len(rest)]
+                last_inner_n2 = n2
+                old_prefix = _match_raw_prefix(raw_full, _CONFLICT_H2_RE)
                 if cur_h3_pair is not None:
                     a, b = cur_h3_pair
                     sub_c = _next_unused_h4_c(a, b)
@@ -1002,14 +1030,15 @@ def resolve_heading_conflicts(
                 sub_h3_counter = 0
                 sub_h4_counter = 0
                 in_demoted_h2_seq = False
+                last_inner_n2 = 0
 
         elif kind == "h3":
-            m3 = re.match(r"^(\d+)\.(\d+)\s+(.+)$", text)
+            m3 = _CONFLICT_H3_RE.match(text)
             if not m3:
                 continue
             a, b = int(m3.group(1)), int(m3.group(2))
             rest = m3.group(3).strip()
-            old_prefix = raw_full[: len(raw_full) - len(rest)]
+            old_prefix = _match_raw_prefix(raw_full, _CONFLICT_H3_RE)
             if (a, b) in used_h3:
                 pa, pb = cur_h3_pair if cur_h3_pair is not None else (a, b)
                 sub_c = _next_unused_h4_c(pa, pb)
@@ -1082,12 +1111,12 @@ def resolve_heading_conflicts(
                 sub_h4_counter = 0
 
         elif kind == "h4":
-            m4 = re.match(r"^(\d+)\.(\d+)\.(\d+)\s+(.+)$", text)
+            m4 = _CONFLICT_H4_RE.match(text)
             if not m4:
                 continue
             a, b, c = int(m4.group(1)), int(m4.group(2)), int(m4.group(3))
             rest = m4.group(4).strip()
-            old_prefix = raw_full[: len(raw_full) - len(rest)]
+            old_prefix = _match_raw_prefix(raw_full, _CONFLICT_H4_RE)
             if (a, b, c) in used_h4:
                 # Already at lowest heading level (h4): demote to bold paragraph
                 factory = BeautifulSoup("", "lxml")

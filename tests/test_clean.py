@@ -725,6 +725,47 @@ class TestPolishAndTemplates(unittest.TestCase):
         self.assertTrue(len(issues2) > 0)
         self.assertGreaterEqual(len(logs2), 1)
 
+    def test_multi_regulation_compilation_and_whitespace_prefix(self) -> None:
+        # 1) Explicit h3 '第一章..第五章' inside '01..05' stays h3 (1.1..1.5), and '02'/'03' stay h2 (2./3.)
+        comp_html = (
+            "<h2>01</h2><h2>公证机构反洗钱管理办法</h2>"
+            "<h3>第一章  总 则</h3><p>第一条 内容。</p>"
+            "<h3>第二章 监督管理</h3><p>第四条 内容。</p>"
+            "<h2>02</h2><h2>律师行业反洗钱工作管理办法</h2><p>第一条 内容。</p>"
+            "<h2>03</h2><h2>会计师事务所反洗钱工作管理办法</h2>"
+            "<h3>第一章 总则</h3><p>第一条 内容。</p>"
+        )
+        out, applied, unapplied, _rounds, _logs, issues = polish.polish_with_verify_loop(
+            comp_html, max_rounds=5
+        )
+        self.assertEqual(unapplied, [])
+        self.assertEqual(issues, [])
+        self.assertIn("<h2>1. 公证机构反洗钱管理办法</h2>", out)
+        self.assertIn("<h3>1.1 总 则</h3>", out)
+        self.assertIn("<h3>1.2 监督管理</h3>", out)
+        self.assertIn("<h2>2. 律师行业反洗钱工作管理办法</h2>", out)
+        self.assertIn("<h2>3. 会计师事务所反洗钱工作管理办法</h2>", out)
+        self.assertIn("<h3>3.1 总则</h3>", out)
+
+        # 2) Even if inner '第一章..第二章' were left as h2, '02' still starts a new h2 '2.' rather than '1.3'
+        comp_h2_inner = (
+            "<h2>1. 法规一</h2>"
+            "<h2>第一章 总 则</h2><p>条文。</p>"
+            "<h2>第二章 监督管理</h2><p>条文。</p>"
+            "<h2>2. 法规二</h2><p>条文。</p>"
+        )
+        out2, _app2, _unapp2, _r2, _l2, issues2 = polish.polish_with_verify_loop(comp_h2_inner, max_rounds=5)
+        self.assertEqual(issues2, [])
+        self.assertIn("<h2>1. 法规一</h2>", out2)
+        self.assertIn("<h3>1.1 总 则</h3>", out2)
+        self.assertIn("<h3>1.2 监督管理</h3>", out2)
+        self.assertIn("<h2>2. 法规二</h2>", out2)
+
+        # 3) Leading & internal extra spaces never truncate characters like '总'
+        ws_html = "<h2>  第一章   总  则</h2><p>正文。</p>"
+        out3, _ = polish.polish_html(ws_html)[:2]
+        self.assertIn("<h2>1. 总 则</h2>", out3)
+
 
 if __name__ == "__main__":
     unittest.main()
