@@ -1,0 +1,127 @@
+---
+name: article-to-docx
+description: 提取微信公众号文章（mp.weixin.qq.com）或知乎专栏文章（zhuanlan.zhihu.com/p/...）内容，清洗去引流、保留并转码内嵌图片、转换公式与代码块，进行排版与轻度语义优化并逐条记录改动，最终生成排版规范的 Word（.docx）文档。只要用户提供公众号链接、微信文章链接、知乎专栏链接，或提到把文章转 Word、转 doc/docx、提取保存文章归档，都应立即使用此 skill。
+license: MIT
+compatibility: Python 3.10+, pandoc 3+, rsvg-convert (optional for SVG), Google Chrome/Chromium (optional for browser fallback)
+---
+
+# article-to-docx
+
+将微信公众号文章或知乎专栏文章高保真转换为排版规范的 Word（`.docx`）文档（内嵌图片），输出目录保留原文对照版、排版优化版与逐条改动核验报告。
+
+> 本文档中的 `<SKILL_DIR>` 指当前 skill 所在目录（即本 `SKILL.md` 的父目录，例如 `.agents/skills/article-to-docx` 或 `~/.agents/skills/article-to-docx`）。
+
+## 1. 环境初始化（首次使用）
+
+若 `<SKILL_DIR>/.venv` 不存在，先执行初始化脚本（需联网安装 Python 依赖）：
+
+```bash
+bash "<SKILL_DIR>/scripts/setup.sh"
+```
+
+脚本会创建 `.venv` 并安装 `requests`、`beautifulsoup4`、`lxml`、`Pillow`、`playwright`，检查本机 `pandoc`、`rsvg-convert` 与 Google Chrome/Chromium，并在 macOS / Linux 下自动下载安装本地 AI 超分工具 `realesrgan-ncnn-vulkan` 到 `~/.cache/article-to-docx/realesrgan/`（若离线未安装则自动回退 Pillow 算法高清化）。浏览器模式复用本机 Chrome，无需额外下载 Playwright Chromium。
+
+## 2. 执行前必问（交互选择）
+
+在调用 `extract` 抓取文章前，若用户未在指令中明确同时指定**输出模板**、**段落缩进方式**与**图片高清化及目标分辨率**，**必须先调用 `ask_question` 工具**让用户通过选择项确认以下三项偏好：
+
+1. **输出模板**：
+   - `(Recommended) A-simple（简洁行）`：一级标题下方一行黑色五号字展示来源/作者、发布日期与原文链接。
+   - `C-quote（引用卡片）`：一级标题下方使用引用块卡片分条展示来源、作者、发布日期与链接。
+   - `D-footnote（文末注）`：开头仅保留一级标题，文末以黑色五号字附上来源声明与原文链接。
+2. **是否取消段落首行缩进**：
+   - `(Recommended) 取消首行缩进（现代左对齐，适合屏幕与云文档阅读）` → `--indent none`
+   - `保留中文首行缩进 2 字符（传统 Word 排版风格）` → `--indent first-line`
+3. **是否对图片进行高清化及目标分辨率**：
+   - `(Recommended) 标准高清（宽度上限 1280px，Real-ESRGAN 超分，清晰度与体积均衡）` → `--hd-images auto --hd-max-width 1280`
+   - `轻量高清（宽度上限 960px，Real-ESRGAN 超分，体积更小，适合多图长文与移动端阅读）` → `--hd-images auto --hd-max-width 960`
+   - `超清（宽度上限 1600px，Real-ESRGAN 超分，适合细密架构图）` → `--hd-images auto --hd-max-width 1600`
+   - `极致高清（宽度上限 2400px，Real-ESRGAN 超分，细节最高但文档体积较大）` → `--hd-images auto --hd-max-width 2400`
+   - `轻量算法高清（宽度上限 1280px，Lanczos 锐化，速度极快）` → `--hd-images pillow --hd-max-width 1280`
+   - `不放大，保持原图` → `--hd-images off`
+
+确认后再携带对应 `--template`、`--indent`、`--hd-images` 与 `--hd-max-width` 参数进入转换流程。
+
+## 3. 标准转换流程（推荐三步 + 排版检验闭环）
+
+支持传入单个或多个 URL；单篇失败不影响同批次其他文章。
+
+### 第一步：抓取、清洗并导出待审校块（`extract`）
+
+```bash
+"<SKILL_DIR>/.venv/bin/python" \
+  "<SKILL_DIR>/scripts/convert.py" extract \
+  "<url1>" ["<url2>" ...] \
+  --out ./output \
+  --template <A-simple|C-quote|D-footnote> \
+  --indent <none|first-line> \
+  --hd-images <auto|pillow|off> \
+  --hd-max-width <960|1280|1600|2400>
+```
+
+可选参数：
+- `--keep-promo`：保留开头/结尾所有疑似引流文案与二维码图片。
+- `--browser auto|always|never`：默认 `auto`（HTTP 被拦截时自动切本机 Chrome，需验证时会弹出可见窗口等待用户手动完成）。
+- `--max-image-width N`：下载原图后将超过 `N` 像素的静图等比缩放（GIF 保留原动画）。
+- `--hd-max-width N`：开启图片高清化时的目标宽度上限（默认 `1280`，超出此宽度的原图也会自动等比缩放到该上限以控制文档体积）。
+- 说明：抓取阶段会自动尝试将微信（`/640`/`tp=webp` → `/0`）与知乎（`_720w`/`_b` → `_r`）图片 URL 升级为无压缩原图下载（失败时自动回退原 URL）。
+
+读取 stdout 最后一行的 JSON 汇总，获取每篇文章的 `article_dir` 与 `blocks` 路径。
+
+### 第二步：内容清理与轻度排版审校（`edits.json`）
+
+1. 读取 `references/polish-guide.md`。
+2. 读取每篇文章目录下的 `blocks.json`（超过 80 块分批阅读）。
+3. 将审校清单写入同目录的 `edits.json`：
+   - 使用 `delete` 清理开头与结尾和正文核心内容无关的介绍/提示/作者广告与二维码图；
+   - 使用 `set_heading` 修正误判的标题层级；
+   - 使用 `merge`、`unbreak`、`replace` 优化断段、句中换行与明显错别字/语病。
+   - 纯章节序号分行合并（如 `01` + 章节名）、标题层级从二级标题（`h2`）起按 `1.` / `1.1` / `1.1.1` 排列、以及中文标点/间距/首行全角空格清理会在下一步自动执行并记入 `report.md`，无需写入 `edits.json`。
+
+### 第三步：图片高清化、应用优化、排版检验与生成最终文档（`finalize`）
+
+```bash
+"<SKILL_DIR>/.venv/bin/python" \
+  "<SKILL_DIR>/scripts/convert.py" finalize \
+  "<article_dir_1>" ["<article_dir_2>" ...]
+```
+
+说明：
+- 当 `--hd-images` 为 `auto` / `realesrgan` / `pillow` 时，`finalize` 会在应用 `edits.json`（删除多余引流图等）后、生成最终 `.docx` 前，对正文保留的静图执行高清化处理（优先本地 Real-ESRGAN 2× 超分，不可用或失败时自动回退 Pillow Lanczos + UnsharpMask 锐化；GIF 动画原样保留；原图存于 `images/`、高清图存于 `images_hd/` 并带缓存）。提示：macOS 下 Real-ESRGAN 依赖 Metal GPU，若在受限沙盒下无法初始化 Vulkan/Metal 时请切换非沙盒执行 `finalize` / `enhance`，否则将自动回退 Pillow 算法。
+- 若需对已提取的文章目录单独执行/重跑图片高清化，可直接运行：
+  ```bash
+  "<SKILL_DIR>/.venv/bin/python" \
+    "<SKILL_DIR>/scripts/convert.py" enhance \
+    "<article_dir>" --hd-images auto --hd-max-width 1280
+  ```
+
+**排版质量检验闭环**：读取输出的 JSON 汇总与每篇 `report.md` 中的「保真与排版校验结果 → 排版美观度检验」。若发现未通过项（例如孤立章节序号、标题层级错位、残留全角空格或头尾无关介绍），修正 `edits.json` 并重新执行 `finalize`，直至 `status == "ok"` 且排版美观度检验全部通过。
+
+若用户明确要求**不做任何排版优化和标题序号统一**，改用一步直出模式：
+
+```bash
+"<SKILL_DIR>/.venv/bin/python" \
+  "<SKILL_DIR>/scripts/convert.py" run \
+  "<url1>" --out ./output --template <ID> --indent <MODE> --hd-images <HD_MODE> --hd-max-width <WIDTH> --no-polish
+```
+
+## 4. 向用户汇报结果
+
+完成 `finalize` 并通过检验后，读取 stdout JSON 汇总与每篇的 `report.md`，向用户清楚报告：
+1. 生成的文件路径（使用可点击的 `file://` 链接；若环境安装有文档直开类插件如 `present_documents`，可同步调用以方便直接打开）：
+   - 优化版 `<标题>.docx`
+   - 原文对照版 `<标题>（原文版）.docx`
+   - 核验报告 `report.md`
+2. 关键摘要：校验状态（`ok` / `needs_review`）、排版美观度检验结果、图片高清化处理统计（如增强数量与使用引擎）、删除的引流与无关介绍、多媒体占位替换、自动识别的小标题，以及优化修改条数（若有未应用修改需一并指出）。
+3. **文档使用与兼容性说明**：生成的 `.docx` 可在 Word、WPS、Pages 或各类在线云文档平台直接打开或导入；若单篇超过 20 MB，提示可用 `--max-image-width 1200` 或降低 `--hd-max-width`（如 `960`/`1280`）重新生成。
+
+## 5. 硬性原则与常见排错
+
+- **内容忠实**：不增删正文事实、不缩写摘要，不改变原意；所有删除（含头尾无关介绍）与排版改动必须在 `report.md` 有据可查。
+- **不使用水平分割线**：输出文档中不使用任何水平分割线（包括标题下边框、模板分割线与正文 `<hr>`）。
+- **行距与段间距规范**：标题（Heading 1–4）段前段后各 0.5 行，正文段前段后为 0 行，全文采用 1.25 倍行距。
+- **字号与字体颜色规范**：正文（含普通段落、列表、引用、行内与块级代码、元信息与文末来源注）统一为五号字（`10.5pt`），全文所有文字颜色统一为纯黑色（`#000000`）。
+- **反爬与验证边界**：绝不绕过或自动破解验证码。遇到微信「环境异常」或知乎登录/安全验证时，脚本会打开可见 Chrome 窗口并等待最多 5 分钟，请提示用户在弹出窗口中手动完成登录或验证，脚本检测到正文后会自动继续并在缓存目录（默认 `~/.cache/article-to-docx/chrome-profile`）复用登录态。
+- **链接范围**：知乎仅支持专栏文章（`zhuanlan.zhihu.com/p/<id>`），不支持问答/想法等链接。
+- **平台渲染差异说明**：部分在线文档平台在导入 Word 时可能重置部分格式（如文字颜色、首行缩进、图片居中）或调整公式展示形式，具体效果以目标平台为准；知乎公式已转为 Word 原生公式对象，可在本地 Word 中直接编辑。
+- **已删除或违规文章**：脚本会直接报错提示原文状态，继续处理批内其余文章。

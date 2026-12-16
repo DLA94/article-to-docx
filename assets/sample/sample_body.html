@@ -1,0 +1,48 @@
+<h2>1. 背景与问题概述</h2>
+<p>在日常知识沉淀过程中，我们经常需要将<strong>微信公众号</strong>或<strong>知乎专栏</strong>中的长文保存为 Word（.docx）文档。然而直接复制粘贴往往会遇到<strong>格式错乱</strong>、图片防盗链失效以及公式无法识别等问题。参考 <a href="https://example.com/guide">排版规范说明</a>，我们需要一套语义清晰、<em>不改变原文核心表达</em>的转换流程。</p>
+
+<div data-custom-style="Image Paragraph"><p><img src="images/001.png" alt="流程架构示意图"/></p></div>
+
+<h3>1.1 核心处理要点</h3>
+<p>整套转换流程遵循以下无序与有序原则：</p>
+<ul>
+  <li>保留标题层级、加粗、斜体、引用与代码块等语义结构。</li>
+  <li>移除阅读量、在看按钮及文末引流二维码等非正文噪音。</li>
+  <li>通过行内公式 <script type="math/tex">E = mc^2</script> 与独立公式验证数学表达能力。</li>
+</ul>
+<ol>
+  <li>抓取原始网页并提取正文区域。</li>
+  <li>下载内嵌图片并转换为通用图片格式。</li>
+  <li>生成可导入的 Word（.docx）文件与核验报告。</li>
+</ol>
+
+<blockquote>
+<p>好的排版应当让读者专注于内容本身，而不是被花哨的颜色和背景框分散注意力。</p>
+</blockquote>
+
+<h2>2. 技术细节示例</h2>
+<p>当原文包含多行代码块时，应保留语言标识与缩进结构：</p>
+<pre><code class="language-python">def normalize_text(text: str) -> str:
+    """Collapse redundant whitespace while preserving wording."""
+    return " ".join(text.split())
+</code></pre>
+
+<p>对于包含数学推导的技术文章，独立行间公式应居中渲染：</p>
+<p><script type="math/tex; mode=display">\mathcal{L}(\theta) = \frac{1}{N} \sum_{i=1}^{N} \ell\big(f_\theta(x_i), y_i\big)</script></p>
+
+<p>复杂数据对比可通过带合并单元格的表格呈现：</p>
+<table>
+  <thead>
+    <tr><th colspan="2">方案特性对比</th><th>说明</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>公众号文章</td><td>支持图片转码</td><td>webp/svg 自动转为 PNG/JPEG</td></tr>
+    <tr><td>知乎专栏</td><td>支持公式转换</td><td>公式转为 Word 原生公式对象</td></tr>
+  </tbody>
+</table>
+
+<div data-custom-style="Image Paragraph"><p><img src="images/002.png" alt="校验指标示意"/></p></div>
+
+<h3>2.1 多媒体降级占位</h3>
+<p>无法直接嵌入文档的外部媒体组件会转为占位提示：</p>
+<p>[视频：示例视频] 请在原文查看：https://example.com</p>
