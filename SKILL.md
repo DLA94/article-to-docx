@@ -76,14 +76,15 @@ bash "<SKILL_DIR>/scripts/setup.sh"
    - 使用 `delete` 清理开头与结尾和正文核心内容无关的介绍/提示/作者广告与二维码图；
    - 使用 `set_heading` 修正误判的标题层级；
    - 使用 `merge`、`unbreak`、`replace` 优化断段、句中换行与明显错别字/语病。
-   - 纯章节序号分行合并（如 `01` + 章节名）、标题层级从二级标题（`h2`）起按 `1.` / `1.1` / `1.1.1` 排列、以及中文标点/间距/首行全角空格清理会在下一步自动执行并记入 `report.md`，无需写入 `edits.json`。
+   - 纯章节序号分行合并（如 `01` + 章节名）、标题层级从二级标题（`h2`）起按 `1.` / `1.1` / `1.1.1` 排列、章节层级冲突自动降级（如 `1.` 内部又出现 `1.` 时自动降为 `1.1` 并在 `report.md` 记录）、以及中文标点/间距/首行全角空格清理会在下一步自动执行并记入 `report.md`，无需写入 `edits.json`。
 
 ### 第三步：图片高清化、应用优化、排版检验与生成最终文档（`finalize`）
 
 ```bash
 "<SKILL_DIR>/.venv/bin/python" \
   "<SKILL_DIR>/scripts/convert.py" finalize \
-  "<article_dir_1>" ["<article_dir_2>" ...]
+  "<article_dir_1>" ["<article_dir_2>" ...] \
+  --max-verify-rounds 5
 ```
 
 说明：
@@ -95,7 +96,7 @@ bash "<SKILL_DIR>/scripts/setup.sh"
     "<article_dir>" --hd-images auto --hd-max-width 1280
   ```
 
-**排版质量检验闭环**：读取输出的 JSON 汇总与每篇 `report.md` 中的「保真与排版校验结果 → 排版美观度检验」。若发现未通过项（例如孤立章节序号、标题层级错位、残留全角空格或头尾无关介绍），修正 `edits.json` 并重新执行 `finalize`，直至 `status == "ok"` 且排版美观度检验全部通过。
+**排版循环校验闭环（默认最多 5 轮）**：`finalize` 内置自动循环校验（可通过 `--max-verify-rounds N` 调整，默认 `5` 轮），每轮自动修复排版结构与标题层级冲突并复验；完成后读取输出的 JSON 汇总与每篇 `report.md` 中的「保真与排版校验结果 → 排版美观度与循环校验」。若发现仍需人工/AI 语义处理的未通过项（例如头尾无关介绍或错别字），修正 `edits.json` 并重新执行 `finalize`（最多循环 5 轮），直至 `status == "ok"` 且排版检验全部通过。
 
 若用户明确要求**不做任何排版优化和标题序号统一**，改用一步直出模式：
 

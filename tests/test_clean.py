@@ -112,7 +112,7 @@ class TestPolishAndTemplates(unittest.TestCase):
             "<h3>（一）子问题</h3>"
             "<h2>2. 已有编号</h2>"
             "<h3>1）子项</h3>"
-            "<h2>（1）括号数字标题</h2>"
+            "<h2>（3）括号数字标题</h2>"
             "<h2>普通无序号标题</h2>"
         )
         out, applied, unapplied = polish.polish_html(html)
@@ -121,7 +121,7 @@ class TestPolishAndTemplates(unittest.TestCase):
         self.assertIn("<h3>1.1 子问题</h3>", out)
         self.assertIn("<h2>2. 已有编号</h2>", out)
         self.assertIn("<h3>2.1 子项</h3>", out)
-        self.assertIn("<h2>1. 括号数字标题</h2>", out)
+        self.assertIn("<h2>3. 括号数字标题</h2>", out)
         self.assertIn("<h2>普通无序号标题</h2>", out)
         heading_recs = [e for e in applied if e.op == "heading_num"]
         self.assertEqual(len(heading_recs), 4)
@@ -284,7 +284,7 @@ class TestPolishAndTemplates(unittest.TestCase):
             "<h4>1.1通道概念</h4>"
             "<h3>1.1.1细分节点</h3>"
             "<h2>02</h2><h3>生命周期</h3>"
-            "<h2>Part.1</h2><h2>理由说明</h2>"
+            "<h2>Part.3</h2><h2>理由说明</h2>"
         )
         out, applied, unapplied = polish.polish_html(html)
         self.assertEqual(unapplied, [])
@@ -292,7 +292,7 @@ class TestPolishAndTemplates(unittest.TestCase):
         self.assertIn("<h3>1.1 通道概念</h3>", out)
         self.assertIn("<h4>1.1.1 细分节点</h4>", out)
         self.assertIn("<h2>2. 生命周期</h2>", out)
-        self.assertIn("<h2>1. 理由说明</h2>", out)
+        self.assertIn("<h2>3. 理由说明</h2>", out)
         self.assertEqual(len([e for e in applied if e.op == "merge_heading"]), 3)
         self.assertEqual(verify.verify_layout(out), [])
 
@@ -638,6 +638,92 @@ class TestPolishAndTemplates(unittest.TestCase):
             for col_el in root.findall(".//w:color", ns):
                 self.assertEqual(w_attr(col_el, "val"), "000000", msg=f"{fname} non-black color")
                 self.assertIsNone(w_attr(col_el, "themeColor"), msg=f"{fname} themeColor still present")
+
+    def test_heading_conflict_auto_demote_and_report(self) -> None:
+        from extract_wechat import Article
+
+        # 1. Nested 1. / 2. inside 1., plus 1. inside 2.1, duplicate h3 (3.2), and duplicate h4 (3.2.2)
+        raw_html = (
+            "<h2>1. 总览</h2>"
+            "<h2>1. 子项 A</h2>"
+            "<h2>2. 子项 B</h2>"
+            "<h2>2. 第二章</h2>"
+            "<h3>2.1 小节</h3>"
+            "<h2>1. 小节内条目</h2>"
+            "<h2>3. 第三章</h2>"
+            "<h3>3.1 协议概览</h3>"
+            "<h3>3.2 协议甲</h3>"
+            "<h3>3.2 重复子协议</h3>"
+            "<h4>3.2.2 细节</h4>"
+            "<h4>3.2.2 重复细节</h4>"
+            "<p>正文内容。</p>"
+        )
+        out, applied, unapplied = polish.polish_html(raw_html)
+        self.assertEqual(unapplied, [])
+        self.assertIn("<h2>1. 总览</h2>", out)
+        self.assertIn("<h3>1.1 子项 A</h3>", out)
+        self.assertIn("<h3>1.2 子项 B</h3>", out)
+        self.assertIn("<h2>2. 第二章</h2>", out)
+        self.assertIn("<h3>2.1 小节</h3>", out)
+        self.assertIn("<h4>2.1.1 小节内条目</h4>", out)
+        self.assertIn("<h2>3. 第三章</h2>", out)
+        self.assertIn("<h4>3.2.1 重复子协议</h4>", out)
+        self.assertIn("<h4>3.2.2 细节</h4>", out)
+        self.assertIn("<p><strong>3.2.2 重复细节</strong></p>", out)
+        self.assertEqual(verify.verify_layout(out), [])
+
+        conflict_edits = [e for e in applied if e.op == "heading_conflict"]
+        self.assertGreaterEqual(len(conflict_edits), 5)
+
+        art = Article(
+            site="wechat",
+            url="https://mp.weixin.qq.com/s/conflict",
+            title="层级冲突降级测试",
+            platform="微信公众号",
+            account="测试号",
+            author="张三",
+            publish_date="2026-12-17",
+            body_html=raw_html,
+        )
+        state = ArticleState(
+            article=art,
+            collected_date="2026-12-17",
+            template_id="A-simple",
+            raw_body_text="",
+            raw_img_count=0,
+            edits=applied,
+        )
+        rep = report.render_report(state)
+        self.assertIn("标题层级冲突降级", rep)
+        self.assertIn("1.1 子项 A", rep)
+
+    def test_verify_loop_converges_and_respects_max_rounds(self) -> None:
+        # Auto-fixable issues: <hr/>, fullwidth indent, nested 1. inside 1.
+        auto_html = (
+            "<h2>1. 第一章</h2>"
+            "<hr/>"
+            "<h2>1. 内部子标题</h2>"
+            "<p>\u3000\u3000正文内容。</p>"
+        )
+        out, applied, unapplied, rounds_used, round_logs, issues = polish.polish_with_verify_loop(
+            auto_html, max_rounds=5
+        )
+        self.assertEqual(unapplied, [])
+        self.assertEqual(issues, [])
+        self.assertLessEqual(rounds_used, 5)
+        self.assertGreaterEqual(len(round_logs), 1)
+        self.assertIn("<h3>1.1 内部子标题</h3>", out)
+        self.assertNotIn("<hr", out)
+        self.assertEqual(verify.verify_layout(out), [])
+
+        # Non-auto-fixable semantic promo text at tail: stops early and never exceeds max_rounds=5
+        promo_html = "<h2>1. 正文章节</h2><p>正文内容。</p><p>作者 | 张三 | 编辑 | 李四</p>"
+        _out2, _app2, _unapp2, rounds2, logs2, issues2 = polish.polish_with_verify_loop(
+            promo_html, max_rounds=5
+        )
+        self.assertLessEqual(rounds2, 5)
+        self.assertTrue(len(issues2) > 0)
+        self.assertGreaterEqual(len(logs2), 1)
 
 
 if __name__ == "__main__":

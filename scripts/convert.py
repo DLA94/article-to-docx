@@ -258,6 +258,7 @@ def run_finalize_one(
     hd_images_override: str | None = None,
     hd_max_width_override: int | None = None,
     force_hd: bool = False,
+    max_verify_rounds: int = 5,
 ) -> dict[str, Any]:
     state_path = article_dir / "state.json"
     raw_html_path = article_dir / "clean.raw.html"
@@ -291,12 +292,26 @@ def run_finalize_one(
         loaded = json.loads(edits_path.read_text(encoding="utf-8"))
         edits_list = loaded["edits"] if isinstance(loaded, dict) and "edits" in loaded else loaded
 
+    verify_rounds = 1
+    verify_round_logs: list[str] = []
     if no_polish:
         clean_final_html = clean_raw_html
         state.edits = []
         state.unapplied_edits = []
     else:
-        clean_final_html, applied, unapplied = polish.polish_html(clean_raw_html, edits_list)
+        (
+            clean_final_html,
+            applied,
+            unapplied,
+            verify_rounds,
+            verify_round_logs,
+            _loop_issues,
+        ) = polish.polish_with_verify_loop(
+            clean_raw_html,
+            edits_list,
+            indent_mode=state.indent_mode,
+            max_rounds=max_verify_rounds,
+        )
         state.edits = applied
         state.unapplied_edits = unapplied
 
@@ -339,6 +354,9 @@ def run_finalize_one(
         clean_polished_html=clean_final_html,
         polished_docx_path=final_docx,
     )
+    vr.verify_rounds = verify_rounds
+    vr.max_verify_rounds = max(1, int(max_verify_rounds))
+    vr.verify_round_logs = verify_round_logs
     state.verify_result = vr
 
     report_path = article_dir / "report.md"
@@ -499,6 +517,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_fin.add_argument("--hd-max-width", type=int, default=None, help="Override HD max pixel width")
     p_fin.add_argument("--force-hd", action="store_true", help="Re-run HD enhancement ignoring cache")
+    p_fin.add_argument(
+        "--max-verify-rounds",
+        type=int,
+        default=5,
+        help="Max layout verification/repair loop rounds (default: 5)",
+    )
 
     p_enh = sub.add_parser("enhance", help="Enhance retained images in extracted article dirs and rebuild docx")
     p_enh.add_argument("dirs", nargs="+", help="One or more extracted article directories")
@@ -514,6 +538,12 @@ def main(argv: list[str] | None = None) -> int:
     p_run = sub.add_parser("run", help="One-step extract + finalize")
     add_extract_args(p_run)
     p_run.add_argument("--no-polish", action="store_true", help="Skip formatting & edits")
+    p_run.add_argument(
+        "--max-verify-rounds",
+        type=int,
+        default=5,
+        help="Max layout verification/repair loop rounds (default: 5)",
+    )
 
     args = parser.parse_args(argv)
 
@@ -548,6 +578,7 @@ def main(argv: list[str] | None = None) -> int:
                         indent_override=args.indent,
                         hd_images_override=args.hd_images,
                         hd_max_width_override=args.hd_max_width,
+                        max_verify_rounds=args.max_verify_rounds,
                     )
                 results.append(res)
             except Exception as exc:
@@ -578,6 +609,7 @@ def main(argv: list[str] | None = None) -> int:
                     hd_images_override=args.hd_images,
                     hd_max_width_override=args.hd_max_width,
                     force_hd=args.force_hd,
+                    max_verify_rounds=args.max_verify_rounds,
                 )
                 results.append(res)
             except Exception as exc:

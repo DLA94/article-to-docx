@@ -61,11 +61,18 @@ def render_report(
         lines.append(f"- **图片数量核对**：原文有效图片 `{vr.raw_img_count}` 张 / .docx 内嵌 `{vr.docx_img_count}` 张")
         lines.append(f"- **知乎公式转换**：`{state.formula_count}` 处 | **清理装饰 SVG**：`{state.removed_svg_count}` 个")
         if not vr.layout_issues:
-            lines.append("- **排版美观度检验**：✅ 通过（无孤立序号、层级错位、空标题、水平分割线、全角缩进或残留无关介绍）")
+            lines.append(
+                f"- **排版美观度与循环校验**：✅ 通过（共校验 `{vr.verify_rounds}/{vr.max_verify_rounds}` 轮，无孤立序号、层级冲突、空标题、水平分割线、全角缩进或残留无关介绍）"
+            )
         else:
-            lines.append(f"- **排版美观度检验**：⚠️ 发现 {len(vr.layout_issues)} 项待处理问题")
+            lines.append(
+                f"- **排版美观度与循环校验**：⚠️ 经 `{vr.verify_rounds}/{vr.max_verify_rounds}` 轮校验仍存在 {len(vr.layout_issues)} 项待处理问题"
+            )
             for li in vr.layout_issues:
                 lines.append(f"  - ⚠️ {li}")
+        if vr.verify_round_logs and (len(vr.verify_round_logs) > 1 or vr.layout_issues):
+            for rlog in vr.verify_round_logs:
+                lines.append(f"  - 🔁 {rlog}")
         if vr.issues:
             lines.append("")
             lines.append("**校验异常项**：")

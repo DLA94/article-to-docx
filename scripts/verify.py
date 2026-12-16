@@ -120,6 +120,11 @@ def verify_layout(clean_polished_html: str, indent_mode: str = "none") -> list[s
     if headings and not any(h.name == "h2" for h in headings):
         layout_issues.append("文档存在小标题但缺少二级标题（h2），标题层级未从二级标题开始")
 
+    cur_h2_num = 0
+    cur_h3_pair: tuple[int, int] | None = None
+    used_h3: set[tuple[int, int]] = set()
+    used_h4: set[tuple[int, int, int]] = set()
+
     for h in headings:
         txt = " ".join(h.get_text(" ", strip=True).split())
         if not txt:
@@ -132,12 +137,43 @@ def verify_layout(clean_polished_html: str, indent_mode: str = "none") -> list[s
             layout_issues.append(f"标题 <{h.name}> {txt} 首尾残留多余换行 <br>")
         if parse_pure_chapter_number(txt) is not None:
             layout_issues.append(f"存在孤立的纯章节序号标题 <{h.name}> {txt}（未与章节名合并）")
-        if re.match(r"^\d+\.\d+\.\d+\s", txt) and h.name != "h4":
-            layout_issues.append(f"三级编号标题 `{txt}` 当前标签为 <{h.name}>，应为 <h4>")
-        elif re.match(r"^\d+\.\d+\s", txt) and h.name != "h3":
-            layout_issues.append(f"二级编号标题 `{txt}` 当前标签为 <{h.name}>，应为 <h3>")
-        elif re.match(r"^\d+\.\s", txt) and h.name != "h2":
-            layout_issues.append(f"一级编号标题 `{txt}` 当前标签为 <{h.name}>，应为 <h2>")
+        m4 = re.match(r"^(\d+)\.(\d+)\.(\d+)\s+(.+)$", txt)
+        m3 = re.match(r"^(\d+)\.(\d+)\s+(.+)$", txt)
+        m2 = re.match(r"^(\d+)\.\s+(.+)$", txt)
+        if m4:
+            if h.name != "h4":
+                layout_issues.append(f"三级编号标题 `{txt}` 当前标签为 <{h.name}>，应为 <h4>")
+            key4 = (int(m4.group(1)), int(m4.group(2)), int(m4.group(3)))
+            if key4 in used_h4:
+                layout_issues.append(f"四级标题编号冲突：{txt}（与同级已有编号重复）")
+            elif cur_h3_pair is not None and (key4[0], key4[1]) != cur_h3_pair:
+                layout_issues.append(
+                    f"四级标题层级归属冲突：{txt}（当前所属二级标题为 {cur_h3_pair[0]}.{cur_h3_pair[1]}）"
+                )
+            used_h4.add(key4)
+        elif m3:
+            if h.name != "h3":
+                layout_issues.append(f"二级编号标题 `{txt}` 当前标签为 <{h.name}>，应为 <h3>")
+            key3 = (int(m3.group(1)), int(m3.group(2)))
+            if key3 in used_h3 or (cur_h2_num > 0 and key3[0] != cur_h2_num):
+                layout_issues.append(
+                    f"三级标题层级冲突：{txt}（与已有同级编号重复或归属章节 {cur_h2_num}. 不一致）"
+                )
+            used_h3.add(key3)
+            cur_h3_pair = key3
+            used_h4.clear()
+        elif m2:
+            if h.name != "h2":
+                layout_issues.append(f"一级编号标题 `{txt}` 当前标签为 <{h.name}>，应为 <h2>")
+            n2 = int(m2.group(1))
+            if n2 <= cur_h2_num:
+                layout_issues.append(
+                    f"一级编号标题层级冲突：{txt}（位于章节 {cur_h2_num}. 内部或序号未递增）"
+                )
+            cur_h2_num = n2
+            cur_h3_pair = None
+            used_h3.clear()
+            used_h4.clear()
 
     for p in root.find_all(["p", "blockquote"]):
         if p.name == "p" and not p.find("img") and not p.find("script") and not p.get_text(strip=True):
@@ -285,7 +321,7 @@ def verify_article(
             if ed.op == "delete" and ed.old_text and not ed.old_text.startswith("[图片:"):
                 if ed.old_text in raw_prose_for_drift:
                     raw_prose_for_drift = raw_prose_for_drift.replace(ed.old_text, "", 1)
-            elif ed.op == "heading_num":
+            elif ed.op in ("heading_num", "heading_conflict"):
                 if ed.old_text in raw_prose_for_drift:
                     raw_prose_for_drift = raw_prose_for_drift.replace(ed.old_text, ed.new_text, 1)
         norm_before = normalize_text(raw_prose_for_drift)

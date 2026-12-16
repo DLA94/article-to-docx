@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 280" width="960" height="280" role="img" aria-label="article-to-docx End-to-End Workflow">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#14213D" />
+    </marker>
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#14213D" flood-opacity="0.08" />
+    </filter>
+  </defs>
+
+  <rect width="960" height="280" rx="18" fill="#FBF8F3" />
+
+  <!-- Row 1: 01 -> 02 -> 03 -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="26" width="272" height="96" rx="14" fill="#FFFFFF" stroke="#E5DDD0" stroke-width="1.5" />
+    <rect x="44" y="42" width="32" height="22" rx="6" fill="#14213D" />
+    <text x="60" y="57" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">01</text>
+    <text x="86" y="58" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#14213D">Fetch &amp; Original Images</text>
+    <text x="44" y="84" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">HTTP first / Chrome login fallback</text>
+    <text x="44" y="104" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Upgrade WeChat /0 &amp; Zhihu _r URLs</text>
+  </g>
+
+  <line x1="306" y1="74" x2="338" y2="74" stroke="#14213D" stroke-width="2" marker-end="url(#arrow)" />
+
+  <g filter="url(#shadow)">
+    <rect x="344" y="26" width="272" height="96" rx="14" fill="#FFFFFF" stroke="#E5DDD0" stroke-width="1.5" />
+    <rect x="360" y="42" width="32" height="22" rx="6" fill="#14213D" />
+    <text x="376" y="57" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">02</text>
+    <text x="402" y="58" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#14213D">Clean &amp; Convert Structure</text>
+    <text x="360" y="84" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Strip promos, QR cards, SVGs &amp; hr</text>
+    <text x="360" y="104" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Convert LaTeX to native Word OMML</text>
+  </g>
+
+  <line x1="622" y1="74" x2="654" y2="74" stroke="#14213D" stroke-width="2" marker-end="url(#arrow)" />
+
+  <g filter="url(#shadow)">
+    <rect x="660" y="26" width="272" height="96" rx="14" fill="#FFFFFF" stroke="#E5DDD0" stroke-width="1.5" />
+    <rect x="676" y="42" width="32" height="22" rx="6" fill="#14213D" />
+    <text x="692" y="57" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">03</text>
+    <text x="718" y="58" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#14213D">Polish &amp; Align Headings</text>
+    <text x="676" y="84" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Merge split lines &amp; fix typos</text>
+    <text x="676" y="104" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Normalize &amp; demote conflict levels</text>
+  </g>
+
+  <!-- Connector Row 1 -> Row 2 -->
+  <path d="M 796 122 L 796 140 L 164 140 L 164 152" fill="none" stroke="#F26A4F" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+
+  <!-- Row 2: 04 -> 05 -> 06 -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="158" width="272" height="96" rx="14" fill="#FFFFFF" stroke="#E5DDD0" stroke-width="1.5" />
+    <rect x="44" y="174" width="32" height="22" rx="6" fill="#F26A4F" />
+    <text x="60" y="189" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">04</text>
+    <text x="86" y="190" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#14213D">Multi-Round Verify Loop</text>
+    <text x="44" y="216" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Auto-repair &amp; re-check (max 5 rounds)</text>
+    <text x="44" y="236" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Zero heading or layout conflicts</text>
+  </g>
+
+  <line x1="306" y1="206" x2="338" y2="206" stroke="#14213D" stroke-width="2" marker-end="url(#arrow)" />
+
+  <g filter="url(#shadow)">
+    <rect x="344" y="158" width="272" height="96" rx="14" fill="#FFFFFF" stroke="#E5DDD0" stroke-width="1.5" />
+    <rect x="360" y="174" width="32" height="22" rx="6" fill="#F26A4F" />
+    <text x="376" y="189" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">05</text>
+    <text x="402" y="190" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#14213D">Local AI HD Upscaling</text>
+    <text x="360" y="216" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Real-ESRGAN 2x / Pillow fallback</text>
+    <text x="360" y="236" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#475569">960 / 1280 / 1600 / 2400px presets</text>
+  </g>
+
+  <line x1="622" y1="206" x2="654" y2="206" stroke="#14213D" stroke-width="2" marker-end="url(#arrow)" />
+
+  <g filter="url(#shadow)">
+    <rect x="660" y="158" width="272" height="96" rx="14" fill="#14213D" />
+    <rect x="676" y="174" width="32" height="22" rx="6" fill="#F26A4F" />
+    <text x="692" y="189" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">06</text>
+    <text x="718" y="190" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">Build &amp; Audit Bundle</text>
+    <text x="676" y="216" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#E2E8F0">Polished HD + Original .docx files</text>
+    <text x="676" y="236" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12.5" fill="#E2E8F0">AST ≥ 99.5% check + report.md</text>
+  </g>
+</svg>

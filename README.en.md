@@ -41,16 +41,12 @@ Copy-pasting articles from WeChat or Zhihu into Word usually leaves you with **b
 
 ### End-to-End Pipeline
 
-```mermaid
-flowchart LR
-    A["WeChat / Zhihu URL"] --> B["Fetch & Original Image Upgrade (/0, _r)"]
-    B --> C["Denoise, Strip Promos & Convert Math/Code"]
-    C --> D["AI Light Polish & Heading Alignment"]
-    D --> E["Local Real-ESRGAN / Pillow HD Enhancement"]
-    E --> F["Polished .docx + Original .docx + report.md"]
-```
+<p align="center">
+  <img src="assets/workflow_en.svg" alt="article-to-docx End-to-End Workflow" width="100%" />
+</p>
 
 - **Smart Fetch Fallback**: Prefers fast HTTP; automatically switches to your local Chrome/Chromium when anti-bot gates or login walls appear (reusing session cookies).
+- **Heading Conflict Auto-Demotion & Verify Loop**: Automatically demotes conflicting nested headings (e.g., `1.` inside `1.`) with full audit entries in `report.md`, and runs a multi-round layout verification loop (default max `5` rounds).
 - **4 Selectable Resolution Tiers**: Choose `960px`, `1280px`, `1600px`, or `2400px` max width — smaller images are upscaled 2×, oversized originals are cleanly downscaled to keep `.docx` compact, and animated GIFs stay untouched.
 - **3 Ready-to-Use Templates**: `A-simple` (compact metadata line), `C-quote` (blockquote card), and `D-footnote` (end-of-article source note).
 
@@ -157,8 +153,8 @@ Invoke `/article-to-docx <URL>` or paste any WeChat / Zhihu Column link and ask 
   --out ./output --template A-simple --indent none \
   --hd-images auto --hd-max-width 1280
 
-# 2. (Optional) Write edits.json per references/polish-guide.md, then finalize
-.venv/bin/python scripts/convert.py finalize "./output/<article_dir>"
+# 2. (Optional) Write edits.json per references/polish-guide.md, then run HD + multi-round verify (max 5 rounds)
+.venv/bin/python scripts/convert.py finalize "./output/<article_dir>" --max-verify-rounds 5
 
 # One-step direct mode (skip semantic polish & heading renumbering)
 .venv/bin/python scripts/convert.py run \

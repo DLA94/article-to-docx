@@ -897,11 +897,286 @@ def apply_edits(
     return (applied, unapplied)
 
 
+def resolve_heading_conflicts(
+    root: Tag,
+    block_map: dict[str, tuple[str, bool, Tag]],
+) -> list[EditRecord]:
+    """Detect heading hierarchy/numbering conflicts (e.g. '1.' inside '1.') and demote conflicting headings."""
+    records: list[EditRecord] = []
+    active = [
+        (bid, kind, tag)
+        for bid, (kind, _, tag) in block_map.items()
+        if tag.parent is not None and kind in ("h2", "h3", "h4")
+    ]
+    if not active:
+        return records
+
+    h2_nums_by_idx: dict[int, int] = {}
+    for idx, (_bid, kind, tag) in enumerate(active):
+        if kind == "h2":
+            t = re.sub(r"\s+", " ", tag.get_text()).strip()
+            m2 = re.match(r"^(\d+)\.\s+", t)
+            if m2:
+                h2_nums_by_idx[idx] = int(m2.group(1))
+
+    cur_h2_num = 0
+    cur_h3_pair: tuple[int, int] | None = None
+    used_h3: set[tuple[int, int]] = set()
+    used_h4: set[tuple[int, int, int]] = set()
+    sub_h3_counter = 0
+    sub_h4_counter = 0
+    in_demoted_h2_seq = False
+
+    def _next_unused_h3_b(a: int) -> int:
+        b = max(1, sub_h3_counter + 1)
+        while (a, b) in used_h3:
+            b += 1
+        return b
+
+    def _next_unused_h4_c(a: int, b: int) -> int:
+        c = max(1, sub_h4_counter + 1)
+        while (a, b, c) in used_h4:
+            c += 1
+        return c
+
+    for idx, (bid, kind, tag) in enumerate(active):
+        if tag.parent is None:
+            continue
+        raw_full = tag.get_text()
+        text = re.sub(r"\s+", " ", raw_full).strip()
+        if not text:
+            continue
+
+        if kind == "h2":
+            m2 = re.match(r"^(\d+)\.\s+(.+)$", text)
+            if not m2:
+                in_demoted_h2_seq = False
+                continue
+            n2 = int(m2.group(1))
+            rest = m2.group(2).strip()
+            later_h2_nums = {v for j, v in h2_nums_by_idx.items() if j > idx}
+            is_inner_seq = (
+                cur_h2_num > 0
+                and (
+                    n2 <= cur_h2_num
+                    or (in_demoted_h2_seq and n2 in later_h2_nums)
+                )
+            )
+            if is_inner_seq:
+                in_demoted_h2_seq = True
+                old_prefix = raw_full[: len(raw_full) - len(rest)]
+                if cur_h3_pair is not None:
+                    a, b = cur_h3_pair
+                    sub_c = _next_unused_h4_c(a, b)
+                    sub_h4_counter = sub_c
+                    new_prefix = f"{a}.{b}.{sub_c} "
+                    new_tag = "h4"
+                    used_h4.add((a, b, sub_c))
+                else:
+                    sub_b = _next_unused_h3_b(cur_h2_num)
+                    sub_h3_counter = sub_b
+                    new_prefix = f"{cur_h2_num}.{sub_b} "
+                    new_tag = "h3"
+                    used_h3.add((cur_h2_num, sub_b))
+                    cur_h3_pair = None
+                _replace_leading_text_in_tag(tag, old_prefix, new_prefix)
+                tag.name = new_tag
+                block_map[bid] = (new_tag, True, tag)
+                new_text = re.sub(r"\s+", " ", tag.get_text()).strip()
+                records.append(
+                    EditRecord(
+                        bid,
+                        "heading_conflict",
+                        "标题层级冲突降级",
+                        f"<h2> {text}",
+                        f"<{new_tag}> {new_text}",
+                        f"二级标题序号 {n2}. 与当前章节 {cur_h2_num}. 层级冲突，自动降级为 <{new_tag}>",
+                        True,
+                    )
+                )
+            else:
+                cur_h2_num = n2
+                cur_h3_pair = None
+                used_h3.clear()
+                used_h4.clear()
+                sub_h3_counter = 0
+                sub_h4_counter = 0
+                in_demoted_h2_seq = False
+
+        elif kind == "h3":
+            m3 = re.match(r"^(\d+)\.(\d+)\s+(.+)$", text)
+            if not m3:
+                continue
+            a, b = int(m3.group(1)), int(m3.group(2))
+            rest = m3.group(3).strip()
+            old_prefix = raw_full[: len(raw_full) - len(rest)]
+            if (a, b) in used_h3:
+                pa, pb = cur_h3_pair if cur_h3_pair is not None else (a, b)
+                sub_c = _next_unused_h4_c(pa, pb)
+                sub_h4_counter = sub_c
+                new_prefix = f"{pa}.{pb}.{sub_c} "
+                _replace_leading_text_in_tag(tag, old_prefix, new_prefix)
+                tag.name = "h4"
+                block_map[bid] = ("h4", True, tag)
+                used_h4.add((pa, pb, sub_c))
+                new_text = re.sub(r"\s+", " ", tag.get_text()).strip()
+                records.append(
+                    EditRecord(
+                        bid,
+                        "heading_conflict",
+                        "标题层级冲突降级",
+                        f"<h3> {text}",
+                        f"<h4> {new_text}",
+                        f"三级标题编号 {a}.{b} 与同级已有编号冲突，自动降级为 <h4>",
+                        True,
+                    )
+                )
+            elif cur_h2_num > 0 and a != cur_h2_num:
+                if cur_h3_pair is not None:
+                    pa, pb = cur_h3_pair
+                    sub_c = _next_unused_h4_c(pa, pb)
+                    sub_h4_counter = sub_c
+                    new_prefix = f"{pa}.{pb}.{sub_c} "
+                    _replace_leading_text_in_tag(tag, old_prefix, new_prefix)
+                    tag.name = "h4"
+                    block_map[bid] = ("h4", True, tag)
+                    used_h4.add((pa, pb, sub_c))
+                    new_text = re.sub(r"\s+", " ", tag.get_text()).strip()
+                    records.append(
+                        EditRecord(
+                            bid,
+                            "heading_conflict",
+                            "标题层级冲突降级",
+                            f"<h3> {text}",
+                            f"<h4> {new_text}",
+                            f"三级标题 {a}.{b} 与所属章节 {cur_h2_num}. 归属冲突，自动降级为 <h4>",
+                            True,
+                        )
+                    )
+                else:
+                    new_b = b if (cur_h2_num, b) not in used_h3 else _next_unused_h3_b(cur_h2_num)
+                    new_prefix = f"{cur_h2_num}.{new_b} "
+                    _replace_leading_text_in_tag(tag, old_prefix, new_prefix)
+                    used_h3.add((cur_h2_num, new_b))
+                    cur_h3_pair = (cur_h2_num, new_b)
+                    sub_h3_counter = max(sub_h3_counter, new_b)
+                    used_h4.clear()
+                    sub_h4_counter = 0
+                    new_text = re.sub(r"\s+", " ", tag.get_text()).strip()
+                    records.append(
+                        EditRecord(
+                            bid,
+                            "heading_conflict",
+                            "标题层级冲突降级",
+                            f"<h3> {text}",
+                            f"<h3> {new_text}",
+                            f"三级标题章号 {a}.{b} 与当前章节 {cur_h2_num}. 不一致，对齐为 {cur_h2_num}.{new_b}",
+                            True,
+                        )
+                    )
+            else:
+                used_h3.add((a, b))
+                cur_h3_pair = (a, b)
+                sub_h3_counter = max(sub_h3_counter, b)
+                used_h4.clear()
+                sub_h4_counter = 0
+
+        elif kind == "h4":
+            m4 = re.match(r"^(\d+)\.(\d+)\.(\d+)\s+(.+)$", text)
+            if not m4:
+                continue
+            a, b, c = int(m4.group(1)), int(m4.group(2)), int(m4.group(3))
+            rest = m4.group(4).strip()
+            old_prefix = raw_full[: len(raw_full) - len(rest)]
+            if (a, b, c) in used_h4:
+                # Already at lowest heading level (h4): demote to bold paragraph
+                factory = BeautifulSoup("", "lxml")
+                strong = factory.new_tag("strong")
+                for ch in list(tag.contents):
+                    strong.append(ch)
+                tag.clear()
+                tag.append(strong)
+                tag.name = "p"
+                block_map[bid] = ("p", True, tag)
+                records.append(
+                    EditRecord(
+                        bid,
+                        "heading_conflict",
+                        "标题层级冲突降级",
+                        f"<h4> {text}",
+                        f"<p> {text}",
+                        f"四级标题编号 {a}.{b}.{c} 与同级已有编号冲突，自动降级为加粗正文段落",
+                        True,
+                    )
+                )
+            elif cur_h3_pair is not None and (a, b) != cur_h3_pair:
+                pa, pb = cur_h3_pair
+                new_c = c if (pa, pb, c) not in used_h4 else _next_unused_h4_c(pa, pb)
+                new_prefix = f"{pa}.{pb}.{new_c} "
+                _replace_leading_text_in_tag(tag, old_prefix, new_prefix)
+                used_h4.add((pa, pb, new_c))
+                sub_h4_counter = max(sub_h4_counter, new_c)
+                new_text = re.sub(r"\s+", " ", tag.get_text()).strip()
+                records.append(
+                    EditRecord(
+                        bid,
+                        "heading_conflict",
+                        "标题层级冲突降级",
+                        f"<h4> {text}",
+                        f"<h4> {new_text}",
+                        f"四级标题 {a}.{b}.{c} 与所属小节 {pa}.{pb} 归属冲突，对齐为 {pa}.{pb}.{new_c}",
+                        True,
+                    )
+                )
+            else:
+                used_h4.add((a, b, c))
+                sub_h4_counter = max(sub_h4_counter, c)
+
+    return records
+
+
+def repair_layout_once(
+    root: Tag,
+    block_map: dict[str, tuple[str, bool, Tag]],
+) -> list[EditRecord]:
+    """Run deterministic layout repairs (<hr>, empty blocks, heading conflicts, formatting)."""
+    repairs: list[EditRecord] = []
+
+    for hr in list(root.find_all("hr")):
+        hr.decompose()
+        repairs.append(EditRecord("layout", "layout_fix", "自动版式修复", "<hr/>", "（已删除）", "移除禁止使用的水平分割线", True))
+
+    for bid, (kind, _editable, tag) in list(block_map.items()):
+        if tag.parent is None:
+            continue
+        if kind in ("h2", "h3", "h4"):
+            while tag.contents and isinstance(tag.contents[0], Tag) and tag.contents[0].name == "br":
+                tag.contents[0].decompose()
+                repairs.append(EditRecord(bid, "layout_fix", "自动版式修复", "<br/>", "", "移除标题首部多余换行", True))
+            while tag.contents and isinstance(tag.contents[-1], Tag) and tag.contents[-1].name == "br":
+                tag.contents[-1].decompose()
+                repairs.append(EditRecord(bid, "layout_fix", "自动版式修复", "<br/>", "", "移除标题尾部多余换行", True))
+            if not tag.get_text(strip=True):
+                tag.decompose()
+                block_map.pop(bid, None)
+                repairs.append(EditRecord(bid, "layout_fix", "自动版式修复", f"<{kind}></{kind}>", "（已删除）", "删除空标题标签", True))
+        elif kind == "p" and not tag.find("img") and not tag.find("script") and not tag.get_text(strip=True):
+            tag.decompose()
+            block_map.pop(bid, None)
+            repairs.append(EditRecord(bid, "layout_fix", "自动版式修复", "<p></p>", "（已删除）", "删除空段落", True))
+
+    repairs.extend(merge_split_chapter_headings(root, block_map))
+    repairs.extend(normalize_heading_numbers(root, block_map))
+    repairs.extend(resolve_heading_conflicts(root, block_map))
+    repairs.extend(auto_format_blocks(root, block_map))
+    return repairs
+
+
 def polish_html(
     clean_raw_html: str,
     edits: list[dict[str, Any]] | None = None,
 ) -> tuple[str, list[EditRecord], list[EditRecord]]:
-    """Run AI edits, split-chapter heading merge, heading normalization, and auto-formatting."""
+    """Run AI edits, split-chapter heading merge, heading normalization, conflict demotion, and auto-formatting."""
     soup = BeautifulSoup(f"<div id='af-root'>{clean_raw_html}</div>", "lxml")
     root = soup.find(id="af-root")
     assert root is not None
@@ -924,7 +1199,56 @@ def polish_html(
     # 3. Heading numbers & hierarchy alignment starting from h2
     all_applied.extend(normalize_heading_numbers(root, block_map))
 
-    # 4. Deterministic auto-formatting & edge whitespace cleanup
+    # 4. Detect & demote conflicting heading levels/numbers (e.g. '1.' inside '1.')
+    all_applied.extend(resolve_heading_conflicts(root, block_map))
+
+    # 5. Deterministic auto-formatting & edge whitespace cleanup
     all_applied.extend(auto_format_blocks(root, block_map))
 
     return (root.decode_contents().strip(), all_applied, all_unapplied)
+
+
+def polish_with_verify_loop(
+    clean_raw_html: str,
+    edits: list[dict[str, Any]] | None = None,
+    indent_mode: str = "none",
+    max_rounds: int = 5,
+) -> tuple[str, list[EditRecord], list[EditRecord], int, list[str], list[str]]:
+    """Apply edits and run multi-round layout verification & repair loop (up to max_rounds)."""
+    import verify as _verify
+
+    max_rounds = max(1, int(max_rounds))
+    soup = BeautifulSoup(f"<div id='af-root'>{clean_raw_html}</div>", "lxml")
+    root = soup.find(id="af-root")
+    assert root is not None
+
+    all_applied: list[EditRecord] = []
+    all_unapplied: list[EditRecord] = []
+    round_logs: list[str] = []
+
+    blocks = enumerate_blocks(root)
+    block_map = {bid: (kind, editable, tag) for bid, kind, editable, tag in blocks}
+
+    if edits:
+        app, unapp = apply_edits(root, block_map, edits)
+        all_applied.extend(app)
+        all_unapplied.extend(unapp)
+
+    rounds_used = 0
+    layout_issues: list[str] = []
+    for round_idx in range(1, max_rounds + 1):
+        rounds_used = round_idx
+        repairs = repair_layout_once(root, block_map)
+        all_applied.extend(repairs)
+        cur_html = root.decode_contents().strip()
+        layout_issues = _verify.verify_layout(cur_html, indent_mode)
+        if not layout_issues:
+            round_logs.append(f"第 {round_idx} 轮校验：通过（本轮自动修正 {len(repairs)} 处）")
+            break
+        round_logs.append(
+            f"第 {round_idx} 轮校验：发现 {len(layout_issues)} 项待处理问题（本轮自动修正 {len(repairs)} 处）"
+        )
+        if round_idx > 1 and not repairs:
+            break
+
+    return (root.decode_contents().strip(), all_applied, all_unapplied, rounds_used, round_logs, layout_issues)

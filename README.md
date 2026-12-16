@@ -41,16 +41,12 @@
 
 ### 核心工作流
 
-```mermaid
-flowchart LR
-    A["公众号 / 知乎专栏链接"] --> B["抓取与原图拉取 (/0, _r)"]
-    B --> C["去噪去引流 + 公式/代码转换"]
-    C --> D["AI 轻度润色 + 标题层级对齐"]
-    D --> E["本地 Real-ESRGAN / 算法高清化"]
-    E --> F["输出 .docx + 原文对照版 + report.md"]
-```
+<p align="center">
+  <img src="assets/workflow_zh.svg" alt="article-to-docx 核心工作流" width="100%" />
+</p>
 
 - **智能抓取回退**：优先轻量 HTTP；遇到反爬或登录验证时自动唤起本机 Chrome（支持人工完成验证并复用登录态）。
+- **冲突自动降级与循环校验**：章节层级发生冲突（如 `1.` 内部又出现 `1.`）时自动降级并记入 `report.md`；内置多轮排版循环校验（默认最多 `5` 轮）直至结构完全通过。
 - **四档清晰度任选**：支持 `960px` / `1280px` / `1600px` / `2400px` 目标宽度上限，低分图自动 2× 超分、高分原图自动等比适配以控制体积；GIF 动画原样保留。
 - **三套开箱即用模板**：`A-simple`（简洁行）、`C-quote`（引用卡片）、`D-footnote`（文末注），执行前交互确认模板、缩进与清晰度档位。
 
@@ -157,8 +153,8 @@ bash scripts/setup.sh
   --out ./output --template A-simple --indent none \
   --hd-images auto --hd-max-width 1280
 
-# 2. （可选）按 references/polish-guide.md 编写 edits.json 后，执行高清化与最终生成
-.venv/bin/python scripts/convert.py finalize "./output/<文章目录>"
+# 2. （可选）按 references/polish-guide.md 编写 edits.json 后，执行高清化与循环校验（默认最多 5 轮）
+.venv/bin/python scripts/convert.py finalize "./output/<文章目录>" --max-verify-rounds 5
 
 # 一步直出模式（跳过语义润色与标题序号改动）
 .venv/bin/python scripts/convert.py run \

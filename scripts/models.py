@@ -122,6 +122,9 @@ class VerifyResult:
     issues: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     layout_issues: list[str] = field(default_factory=list)
+    verify_rounds: int = 1
+    max_verify_rounds: int = 5
+    verify_round_logs: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
