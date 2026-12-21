@@ -19,7 +19,7 @@ import build  # noqa: E402
 import clean  # noqa: E402
 import enhance_images  # noqa: E402
 import extract_wechat  # noqa: E402
-import extract_zhihu  # noqa: E402
+import fetch  # noqa: E402
 import images  # noqa: E402
 import polish  # noqa: E402
 import report  # noqa: E402
@@ -83,26 +83,9 @@ class TestCleanAndExtract(unittest.TestCase):
         self.assertIn("往期推荐", res.clean_html)
         self.assertTrue(any("15%" in w for w in res.warnings))
 
-    def test_zhihu_math_links_and_images(self) -> None:
-        html = (TESTS_DIR / "fixtures" / "zhihu_sample.html").read_text(encoding="utf-8")
-        art = extract_zhihu.extract(html, "https://zhuanlan.zhihu.com/p/12345", "12345")
-        self.assertEqual(art.title, "知乎专栏测试文章")
-        self.assertEqual(art.author, "王五")
-        self.assertEqual(art.publish_date, "2026-10-15")
-
-        res = clean.clean_article_html(art.body_html, site="zhihu", article_url=art.url)
-        # External link unwrapped
-        self.assertIn('href="https://example.com/paper?id=1"', res.clean_html)
-        self.assertNotIn("link.zhihu.com", res.clean_html)
-        # Inline & display math
-        self.assertIn('<script type="math/tex">E=mc^2</script>', res.clean_html)
-        self.assertIn('<script type="math/tex; mode=display">L=\\sum_i x_i</script>', res.clean_html)
-        self.assertEqual(res.formula_count, 2)
-        # noscript duplicate image removed, data-original used
-        self.assertNotIn("dup.png", res.clean_html)
-        self.assertIn("https://pic1.zhimg.com/v2-real.png", res.clean_html)
-        # Video placeholder
-        self.assertIn("[视频：知乎视频]", res.clean_html)
+    def test_reject_zhihu_url(self) -> None:
+        with self.assertRaises(ValueError):
+            fetch.classify_url("https://zhuanlan.zhihu.com/p/12345")
 
 
 class TestPolishAndTemplates(unittest.TestCase):
@@ -190,11 +173,11 @@ class TestPolishAndTemplates(unittest.TestCase):
     def test_templates_drop_empty_lines(self) -> None:
         meta = {
             "title": "测试标题 $100",
-            "platform": "知乎专栏",
+            "platform": "微信公众号",
             "account": "",
             "author": "",
             "publish_date": "",
-            "url": "https://zhuanlan.zhihu.com/p/1",
+            "url": "https://mp.weixin.qq.com/s/1",
             "collected_date": "2026-12-16",
         }
         for tid in ("A-simple", "C-quote", "D-footnote"):
@@ -479,10 +462,6 @@ class TestPolishAndTemplates(unittest.TestCase):
         self.assertIn("/0?", upgraded_wx)
         self.assertNotIn("/640", upgraded_wx)
         self.assertNotIn("tp=webp", upgraded_wx)
-
-        zh_url = "https://pic1.zhimg.com/v2-abcdef_720w.jpg?source=123"
-        upgraded_zh = images.upgrade_image_url(zh_url, "zhihu")
-        self.assertIn("v2-abcdef_r.jpg", upgraded_zh)
 
     def test_enhance_html_images_pillow_fallback_and_report(self) -> None:
         from unittest import mock

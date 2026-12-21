@@ -46,7 +46,7 @@ def _is_svg(data: bytes) -> bool:
 
 
 def upgrade_image_url(url: str, site: str) -> str:
-    """Attempt to rewrite WeChat/Zhihu thumbnail image URLs to full-resolution originals."""
+    """Attempt to rewrite WeChat thumbnail image URLs to full-resolution originals."""
     parsed = urlparse(url)
     host = parsed.netloc.lower()
     if site == "wechat" or "mmbiz.qpic.cn" in host or "mmbiz.qlogo.cn" in host:
@@ -58,9 +58,6 @@ def upgrade_image_url(url: str, site: str) -> str:
         ]
         new_query = urlencode(query_items)
         return urlunparse(parsed._replace(path=new_path, query=new_query))
-    if site == "zhihu" or "zhimg.com" in host:
-        new_path = re.sub(r"_(?:720w|b)(?=\.(?:jpg|jpeg|png|webp|gif)$)", "_r", parsed.path, flags=re.I)
-        return urlunparse(parsed._replace(path=new_path))
     return url
 
 
@@ -293,7 +290,7 @@ def download_and_rewrite_images(
 
     images_dir = article_dir / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
-    referer = "https://mp.weixin.qq.com/" if site == "wechat" else "https://zhuanlan.zhihu.com/"
+    referer = "https://mp.weixin.qq.com/"
 
     # Deduplicate same URL downloads while keeping sequential numbering
     unique_urls: list[str] = []

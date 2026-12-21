@@ -15,7 +15,6 @@ import build
 import clean
 import enhance_images
 import extract_wechat
-import extract_zhihu
 import fetch
 import images
 import polish
@@ -75,43 +74,37 @@ def _meta_from_state(state: ArticleState) -> dict[str, Any]:
     }
 
 
-def _fetch_and_extract_article(url: str, browser_mode: str):
+def _fetch_and_extract_article(url: str, html_file: Path | None = None):
     site, target = fetch.classify_url(url)
 
     if site == "wechat":
         ready_sel = "#js_content"
-        blocked_fn = lambda _u, html: extract_wechat.is_blocked(html)
-        if browser_mode == "always":
-            final_url, html = fetch.fetch_browser(url, ready_sel, CACHE_DIR, check_blocked_fn=blocked_fn)
-            return extract_wechat.extract(html, final_url, fetch_method="browser")
+        if html_file is not None:
+            html = html_file.read_text(encoding="utf-8")
+            unavail = extract_wechat.check_unavailable(html)
+            if unavail:
+                raise ValueError(unavail)
+            if extract_wechat.is_blocked(html):
+                raise fetch.BlockedError(
+                    site=site,
+                    url=url,
+                    ready_selector=ready_sel,
+                    message="提供的 HTML 仍为微信拦截/验证页面，请通过内置浏览器代理完成验证后重新导出页面 HTML",
+                )
+            return extract_wechat.extract(html, url, fetch_method="browser")
 
         status_code, final_url, html = fetch.fetch_http(url, site)
         unavail = extract_wechat.check_unavailable(html)
         if unavail:
             raise ValueError(unavail)
         if status_code >= 400 or extract_wechat.is_blocked(html):
-            if browser_mode == "never":
-                raise RuntimeError("公众号请求被拦截或返回异常页面（--browser=never 模式下未启用浏览器回退）")
-            print("[fetch] 公众号 HTTP 抓取受限，切换本机 Chrome 尝试...", file=sys.stderr)
-            final_url, html = fetch.fetch_browser(url, ready_sel, CACHE_DIR, check_blocked_fn=blocked_fn)
-            return extract_wechat.extract(html, final_url, fetch_method="browser")
+            raise fetch.BlockedError(
+                site=site,
+                url=final_url,
+                ready_selector=ready_sel,
+                message=f"公众号 HTTP 抓取被拦截（status={status_code}），请使用内置浏览器代理（browser / /browser）打开页面并保存完整 HTML 后通过 --html-file 重试",
+            )
         return extract_wechat.extract(html, final_url, fetch_method="http")
-
-    # Zhihu column
-    ready_sel = ".Post-RichText"
-    blocked_fn = lambda u, html: extract_zhihu.is_blocked(200, u, html)
-    if browser_mode == "always":
-        final_url, html = fetch.fetch_browser(url, ready_sel, CACHE_DIR, check_blocked_fn=blocked_fn)
-        return extract_zhihu.extract(html, final_url, target, fetch_method="browser")
-
-    status_code, final_url, html = fetch.fetch_http(url, site)
-    if extract_zhihu.is_blocked(status_code, final_url, html):
-        if browser_mode == "never":
-            raise RuntimeError(f"知乎 HTTP 请求被拦截（status={status_code}，--browser=never 模式下未启用浏览器回退）")
-        print(f"[fetch] 知乎 HTTP 抓取受限（status={status_code}），切换本机 Chrome 尝试...", file=sys.stderr)
-        final_url, html = fetch.fetch_browser(url, ready_sel, CACHE_DIR, check_blocked_fn=blocked_fn)
-        return extract_zhihu.extract(html, final_url, target, fetch_method="browser")
-    return extract_zhihu.extract(html, final_url, target, fetch_method="http")
 
 
 def run_extract_one(
@@ -119,14 +112,14 @@ def run_extract_one(
     out_root: Path,
     template_id: str,
     keep_promo: bool,
-    browser_mode: str,
+    html_file: Path | None,
     max_image_width: int | None,
     indent_mode: str = "none",
     hd_images_mode: str = "auto",
     hd_max_width: int = 1280,
 ) -> dict[str, Any]:
     print(f"[extract] 处理: {url}", file=sys.stderr)
-    article = _fetch_and_extract_article(url, browser_mode)
+    article = _fetch_and_extract_article(url, html_file=html_file)
     clean_res = clean.clean_article_html(
         article.body_html,
         site=article.site,
@@ -463,7 +456,7 @@ def run_enhance_one(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Convert WeChat / Zhihu column articles to .docx")
+    parser = argparse.ArgumentParser(description="Convert WeChat Official Account articles to .docx")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_list = sub.add_parser("list-templates", help="List available output templates")
@@ -480,7 +473,11 @@ def main(argv: list[str] | None = None) -> int:
             help="Paragraph indentation mode (default: none)",
         )
         p.add_argument("--keep-promo", action="store_true", help="Do not remove top/bottom promotional blocks")
-        p.add_argument("--browser", choices=["auto", "always", "never"], default="auto")
+        p.add_argument(
+            "--html-file",
+            default=None,
+            help="Pre-fetched HTML file path (e.g. exported via built-in browser agent) to bypass blocked HTTP fetch",
+        )
         p.add_argument("--max-image-width", type=int, default=None, help="Downscale images wider than N px")
         p.add_argument(
             "--hd-images",
@@ -557,6 +554,10 @@ def main(argv: list[str] | None = None) -> int:
         templates.render(args.template, {"title": "test"}, "<p>test</p>")
         out_root = Path(args.out).resolve()
         out_root.mkdir(parents=True, exist_ok=True)
+        if args.html_file and len(args.urls) != 1:
+            print("[error] 使用 --html-file 时仅支持传入单个 URL", file=sys.stderr)
+            return 1
+        html_file_path = Path(args.html_file).resolve() if args.html_file else None
         for url in args.urls:
             try:
                 res = run_extract_one(
@@ -564,7 +565,7 @@ def main(argv: list[str] | None = None) -> int:
                     out_root=out_root,
                     template_id=args.template,
                     keep_promo=args.keep_promo,
-                    browser_mode=args.browser,
+                    html_file=html_file_path,
                     max_image_width=args.max_image_width,
                     indent_mode=args.indent,
                     hd_images_mode=args.hd_images,
@@ -581,6 +582,21 @@ def main(argv: list[str] | None = None) -> int:
                         max_verify_rounds=args.max_verify_rounds,
                     )
                 results.append(res)
+            except fetch.BlockedError as exc:
+                print(f"[blocked] {url}: {exc}", file=sys.stderr)
+                results.append(
+                    {
+                        "url": url,
+                        "status": "blocked",
+                        "site": exc.site,
+                        "ready_selector": exc.ready_selector,
+                        "article_dir": "",
+                        "raw_docx": "",
+                        "docx": "",
+                        "report": "",
+                        "error": str(exc),
+                    }
+                )
             except Exception as exc:
                 print(f"[error] {url}: {exc}", file=sys.stderr)
                 results.append(

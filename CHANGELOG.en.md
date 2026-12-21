@@ -9,8 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-F26A4F?style=flat-square" alt="简体中文" /></a>
   <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/Language-English-14213D?style=flat-square" alt="English" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/Docs-README-4B5563?style=flat-square" alt="README" /></a>
-  <img src="https://img.shields.io/badge/Skill%20Version-v1.1.0-brightgreen?style=flat-square" alt="v1.1.0" />
+  <img src="https://img.shields.io/badge/Skill%20Version-v2.0.0-brightgreen?style=flat-square" alt="v2.0.0" />
 </p>
+
+---
+
+## [2.0.0] - 2026-12-21
+
+### ✨ Added
+
+- **Built-in Browser Agent Fallback & `--html-file` Extraction Mode**: When WeChat HTTP fetching hits anti-bot or verification gates, `extract` and `run` no longer launch a local Chrome instance; instead, they return a structured `"status": "blocked"` result (with `site` and `ready_selector`). Added `--html-file <path>` so HTML extracted after manual verification via the built-in browser agent (`browser` subagent / `/browser`) can be parsed directly.
+
+### 🔄 Changed
+
+- **Dropped Playwright & Local Chrome Dependencies**: Removed `playwright` from `requirements.txt` and removed the local Chrome/Chromium check from `scripts/setup.sh`, shrinking setup footprint and dependencies.
+- **Focused on WeChat Official Account Articles**: Updated the skill title to `WeChat Article to Docx (article-to-docx)` to reflect its WeChat-only scope.
+
+### 🗑️ Removed
+
+- **Removed Zhihu Column Extraction Support**: Deleted `scripts/extract_zhihu.py`, `tests/fixtures/zhihu_sample.html`, and all Zhihu Column (`zhuanlan.zhihu.com`) URL classification, link unwrapping, formula conversion, `_r` image upgrade logic, and related unit tests — keeping WeChat Official Account (`mp.weixin.qq.com/s/...`) extraction only.
+- **Removed `--browser` Flag**: Removed `--browser auto|always|never` from `extract` / `run`, replaced by the built-in browser agent + `--html-file` workflow.
 
 ---
 
@@ -35,5 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[2.0.0]: https://github.com/DLA94/article-to-docx/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/DLA94/article-to-docx/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DLA94/article-to-docx/releases/tag/v1.0.0

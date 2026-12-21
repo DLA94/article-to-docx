@@ -1,18 +1,18 @@
 <div align="center">
   <img src="assets/icon.png" alt="article-to-docx icon" width="120" />
-  <h1>article-to-docx</h1>
-  <p><strong>把微信公众号与知乎专栏文章，一键变成排版统一、图片高清、可审计的 Word（<code>.docx</code>）文档</strong></p>
+  <h1>WeChat Article to Docx (article-to-docx)</h1>
+  <p><strong>把微信公众号文章，一键变成排版统一、图片高清、可审计的 Word（<code>.docx</code>）文档</strong></p>
   <p>
     <a href="README.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-14213D?style=for-the-badge" alt="简体中文" /></a>
     <a href="README.en.md"><img src="https://img.shields.io/badge/Language-English-F26A4F?style=for-the-badge" alt="English" /></a>
   </p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License: MIT" /></a>
-    <a href="https://github.com/DLA94/article-to-docx/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-brightgreen.svg?style=flat-square" alt="Release v1.1.0" /></a>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.1.0-F26A4F?style=flat-square" alt="Changelog" /></a>
+    <a href="https://github.com/DLA94/article-to-docx/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/Release-v2.0.0-brightgreen.svg?style=flat-square" alt="Release v2.0.0" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v2.0.0-F26A4F?style=flat-square" alt="Changelog" /></a>
     <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
     <img src="https://img.shields.io/badge/Pandoc-3.x-4B5563?style=flat-square" alt="Pandoc 3.x" />
-    <img src="https://img.shields.io/badge/Source-WeChat%20%7C%20Zhihu-07C160?style=flat-square" alt="WeChat & Zhihu" />
+    <img src="https://img.shields.io/badge/Source-WeChat-07C160?style=flat-square" alt="WeChat" />
   </p>
   <p>
     <a href="#what-it-does">能干什么</a> ·
@@ -30,15 +30,15 @@
 <a id="what-it-does"></a>
 ## ✨ 它能干什么 & 核心亮点
 
-直接从网页复制公众号或知乎文章到 Word，往往会遇到**图片防盗链失效、二维码广告混杂、标题编号错乱、公式变图片、字号颜色五花八门**等问题。`article-to-docx` 将整套流程自动化，直接输出可直接阅读、归档或导入云文档平台的规范 `.docx`：
+直接从网页复制公众号文章到 Word，往往会遇到**图片防盗链失效、二维码广告混杂、标题编号错乱、代码块格式丢失、字号颜色五花八门**等问题。`article-to-docx` 将整套流程自动化，直接输出可直接阅读、归档或导入云文档平台的规范 `.docx`：
 
 | 常见痛点 | 传统复制粘贴 | `article-to-docx` |
 |---|---|---|
-| **图片失效 / 模糊** | 外链防盗链裂图，或仅保存缩略图 | 自动升级 `/0`、`_r` 原图，支持 **4 档本地 Real-ESRGAN 超分高清化** |
+| **图片失效 / 模糊** | 外链防盗链裂图，或仅保存缩略图 | 自动升级 `/0` 原图，支持 **4 档本地 Real-ESRGAN 超分高清化** |
 | **推广引流混杂** | 头尾关注引导、名片、二维码需手动删 | 自动识别剔除头尾引流与装饰 SVG，**每一处删除均记入报告** |
 | **排版样式混乱** | 字号、行距、颜色、首行缩进不统一 | **五号字（10.5pt）· 纯黑（`#000000`）· 1.25× 行距 · 标题 0.5 行 · 无分割线** |
 | **章节层级错乱** | `01` 与标题分两行、编号风格不一 | 自动合并分拆标题，从二级标题起统一为 `1.` / `1.1` / `1.1.1` |
-| **数学公式与代码** | 知乎公式丢失或变成模糊截图 | 知乎 LaTeX 转为 **Word 原生可编辑公式（OMML）**，保留代码块 |
+| **代码块与媒体** | 代码带行号且格式混乱，视频/小程序空白 | 自动去行号并规范 `<pre><code>`，多媒体替换为原文占位链接 |
 | **修改是否可核验** | 改完不知改了哪里，可能漏字 | Pandoc AST **≥ 99.5% 保真校验** + 原文对照版 + 逐条审计 `report.md` |
 
 ### 核心工作流
@@ -47,7 +47,7 @@
   <img src="assets/workflow_zh.svg" alt="article-to-docx 核心工作流" width="100%" />
 </p>
 
-- **智能抓取回退**：优先轻量 HTTP；遇到反爬或登录验证时自动唤起本机 Chrome（支持人工完成验证并复用登录态）。
+- **智能抓取回退**：优先轻量 HTTP；遇到反爬或验证拦截时返回 `"status": "blocked"`，改由内置浏览器代理（`browser` 子代理 / `/browser`）打开页面并支持人工完成验证，提取 HTML 后经 `--html-file` 继续解析。
 - **冲突自动降级与循环校验**：章节层级发生冲突（如 `1.` 内部又出现 `1.`）时自动降级并记入 `report.md`；内置多轮排版循环校验（默认最多 `5` 轮）直至结构完全通过。
 - **四档清晰度任选**：支持 `960px` / `1280px` / `1600px` / `2400px` 目标宽度上限，低分图自动 2× 超分、高分原图自动等比适配以控制体积；GIF 动画原样保留。
 - **三套开箱即用模板**：`A-simple`（简洁行）、`C-quote`（引用卡片）、`D-footnote`（文末注），执行前交互确认模板、缩进与清晰度档位。
@@ -74,7 +74,7 @@
 
 ```text
 请帮我下载并安装这个 skill 安装包：
-https://github.com/DLA94/article-to-docx/releases/download/v1.1.0/article-to-docx.skill
+https://github.com/DLA94/article-to-docx/releases/download/v2.0.0/article-to-docx.skill
 请将其解压安装到 ~/.agents/skills/article-to-docx，并执行 bash ~/.agents/skills/article-to-docx/scripts/setup.sh 完成依赖初始化。
 ```
 
@@ -114,7 +114,7 @@ git clone https://github.com/DLA94/article-to-docx.git .agents/skills/article-to
 | **Python** | `3.10+` | 运行提取、清洗、高清化与校验脚本 |
 | **Pandoc** | `3.x`（必须） | HTML → `.docx` 转换、样式注入与 AST 文本校验 |
 | **librsvg** | `rsvg-convert`（可选） | 将正文中的矢量 SVG 转为高清 PNG |
-| **Chrome / Chromium** | 本机已安装（可选） | HTTP 受限或需登录时的浏览器回退抓取 |
+| **内置浏览器代理** | 宿主环境提供（可选） | HTTP 被拦截或需人工验证时的回退抓取（`browser` 子代理 / `/browser`） |
 
 **1. 安装系统依赖（macOS 示例）：**
 
@@ -129,7 +129,7 @@ bash scripts/setup.sh
 ```
 
 > [!TIP]
-> `setup.sh` 会创建隔离的 `.venv` 安装 Python 依赖（`requests`、`beautifulsoup4`、`lxml`、`Pillow`、`playwright`），并在 macOS / Linux 下自动下载 `realesrgan-ncnn-vulkan` 到 `~/.cache/article-to-docx/realesrgan/`。若处于离线环境，运行时会自动无缝回退 Pillow 算法高清化。
+> `setup.sh` 会创建隔离的 `.venv` 安装 Python 依赖（`requests`、`beautifulsoup4`、`lxml`、`Pillow`），并在 macOS / Linux 下自动下载 `realesrgan-ncnn-vulkan` 到 `~/.cache/article-to-docx/realesrgan/`。若处于离线环境，运行时会自动无缝回退 Pillow 算法高清化。网页被拦截时由内置浏览器代理配合 `--html-file` 处理，无需安装 Playwright 或本机浏览器依赖。
 
 ---
 
@@ -138,7 +138,7 @@ bash scripts/setup.sh
 
 ### 在 AI Agent 对话中使用
 
-在对话中发送 `/article-to-docx <文章链接>`，或直接贴出公众号 / 知乎专栏链接并说明“转为 Word 文档”即可触发。执行前 Agent 会引导确认 3 项偏好：
+在对话中发送 `/article-to-docx <文章链接>`，或直接贴出微信公众号链接并说明“转为 Word 文档”即可触发。执行前 Agent 会引导确认 3 项偏好：
 
 | 选项 | 可选值 | 说明 |
 |---|---|---|
@@ -174,7 +174,7 @@ bash scripts/setup.sh
     --hd-images auto --hd-max-width 960 --force-hd
   ```
 - **可选环境变量**：
-  - `ARTICLE_TO_DOCX_CACHE_DIR`：自定义缓存目录（存放 `chrome-profile` 与 `realesrgan`，默认为工作区 `.cache/article-to-docx` 或 `~/.cache/article-to-docx`）。
+  - `ARTICLE_TO_DOCX_CACHE_DIR`：自定义缓存目录（存放 `realesrgan`，默认为工作区 `.cache/article-to-docx` 或 `~/.cache/article-to-docx`）。
   - `REALESRGAN_BIN`：手动指定 `realesrgan-ncnn-vulkan` 可执行文件路径（同级需包含 `models/`）。
 - **运行单元测试**：
   ```bash
@@ -209,7 +209,7 @@ output/2026-xx-xx_文章标题/
 
 ```text
 article-to-docx/
-├── SKILL.md                   # Skill 主指令与工作流定义（v1.1.0）
+├── SKILL.md                   # Skill 主指令与工作流定义（v2.0.0）
 ├── CHANGELOG.md / CHANGELOG.en.md # 中 / 英文更新日志
 ├── README.md / README.en.md   # 中 / 英文说明文档
 ├── LICENSE                    # MIT 许可证
@@ -229,8 +229,8 @@ article-to-docx/
 
 > [!IMPORTANT]
 > - **内容忠实底线**：内置基于 Pandoc AST 的双端文本一致率校验（阈值 `≥ 99.5%`）与内嵌图片数量核对；仅清理与核心主题无关的头尾推广/署名，绝不编造事实或改写原意。
-> - **反爬与验证边界**：不包含任何绕过或自动破解验证码的逻辑；遇到微信「环境异常」或知乎登录/安全验证时，会弹出可见 Chrome 窗口交由用户手动完成。
+> - **反爬与验证边界**：不包含任何绕过或自动破解验证码的逻辑；遇到微信「环境异常」或安全验证时，`extract` 返回 `"status": "blocked"`，改由内置浏览器代理（`browser` 子代理 / `/browser`）打开页面交由用户手动完成验证，再通过 `--html-file` 继续解析。
 
 > [!NOTE]
-> - **链接支持范围**：知乎目前仅支持专栏文章（`zhuanlan.zhihu.com/p/<id>`），暂不支持问答、想法等链接。
-> - **云文档导入差异**：本地 Word、WPS、Pages 可完整保留五号字、纯黑字体、行距与原生态公式；部分在线云文档导入 `.docx` 时可能会按平台默认主题重置部分样式，最终效果以目标平台为准。
+> - **链接支持范围**：仅支持微信公众号文章（`mp.weixin.qq.com/s/...`）。
+> - **云文档导入差异**：本地 Word、WPS、Pages 可完整保留五号字、纯黑字体与行距；部分在线云文档导入 `.docx` 时可能会按平台默认主题重置部分样式，最终效果以目标平台为准。

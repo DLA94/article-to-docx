@@ -1,11 +1,10 @@
-"""HTML cleaner: denoising, media placeholders, Zhihu math, promo removal, heading inference, whitelist."""
+"""HTML cleaner: denoising, media placeholders, promo removal, heading inference, whitelist."""
 
 from __future__ import annotations
 
 import re
 from collections import Counter
 from dataclasses import dataclass
-from urllib.parse import parse_qs, unquote, urlparse
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
@@ -120,33 +119,9 @@ def _replace_media_embeds(
     placeholders: list[MediaPlaceholder],
 ) -> None:
     """Replace embedded video/audio/miniprogram/card tags with placeholder paragraphs."""
-    # Handle Zhihu LinkCard first -> preserve as link
-    if site == "zhihu":
-        for card in list(root.select(".LinkCard")):
-            if card.parent is None:
-                continue
-            href = ""
-            if card.name == "a" and card.get("href"):
-                href = card["href"]
-            else:
-                a = card.find("a", href=True)
-                if a:
-                    href = a["href"]
-            title_el = card.select_one(".LinkCard-title")
-            title = title_el.get_text(" ", strip=True) if title_el else card.get_text(" ", strip=True)
-            title = title or href
-            p = BeautifulSoup("", "lxml").new_tag("p")
-            if href:
-                a_new = BeautifulSoup("", "lxml").new_tag("a", href=href)
-                a_new.string = title
-                p.append(a_new)
-            else:
-                p.string = title
-            card.replace_with(p)
-
     # Media embed selectors ordered specifically
     rules: list[tuple[str, str]] = [
-        ("mpvideo, iframe.video_iframe, mp-common-videosnap, a.video-box, .RichText-video", "视频"),
+        ("mpvideo, iframe.video_iframe, mp-common-videosnap", "视频"),
         ("mp-common-mpaudio, mpvoice, qqmusic, mp-common-audio", "音频"),
         ("mp-miniprogram, .weapp_display_element, mp-common-weapp", "小程序"),
         ("mp-common-profile", "公众号名片"),
@@ -176,7 +151,7 @@ def _strip_wechat_code_line_numbers(root: Tag) -> None:
 
 
 def _convert_code_blocks(root: Tag) -> None:
-    """Normalize WeChat and Zhihu code containers into <pre><code>."""
+    """Normalize WeChat code containers into <pre><code>."""
     factory = BeautifulSoup("", "lxml")
 
     # WeChat code snippets
@@ -199,67 +174,20 @@ def _convert_code_blocks(root: Tag) -> None:
         pre.append(code)
         block.replace_with(pre)
 
-    # Zhihu highlight blocks
-    for hl in list(root.select("div.highlight")):
-        if hl.parent is None:
-            continue
-        pre_orig = hl.find("pre")
-        if pre_orig is None:
-            continue
-        code_orig = pre_orig.find("code")
-        lang_classes = []
-        if code_orig and code_orig.get("class"):
-            lang_classes = [c for c in code_orig["class"] if c.startswith("language-")]
-        pre = factory.new_tag("pre")
-        code = factory.new_tag("code")
-        if lang_classes:
-            code["class"] = lang_classes
-        code.string = (code_orig or pre_orig).get_text()
-        pre.append(code)
-        hl.replace_with(pre)
-
 
 def _convert_images_and_math(root: Tag, site: str) -> tuple[int, int]:
-    """Normalize image src attributes and convert Zhihu formula images to math/tex scripts.
+    """Normalize WeChat image src attributes.
 
-    Returns (normal_image_count, formula_count).
+    Returns (normal_image_count, 0).
     """
-    factory = BeautifulSoup("", "lxml")
-    formula_count = 0
     normal_img_count = 0
 
     for img in list(root.find_all("img")):
         if img.parent is None:
             continue
 
-        # Check Zhihu formula
-        src_raw = (img.get("src") or "").strip()
-        is_formula = site == "zhihu" and (
-            img.has_attr("eeimg")
-            or img.has_attr("data-formula")
-            or "/equation?tex=" in src_raw
-        )
-        if is_formula:
-            tex = (img.get("alt") or img.get("data-formula") or "").strip()
-            if not tex and "/equation?tex=" in src_raw:
-                qs = parse_qs(urlparse(src_raw).query)
-                tex = (qs.get("tex") or [""])[0].strip()
-            if tex:
-                is_display = tex.endswith(r"\\") or str(img.get("eeimg") or "") == "2"
-                if tex.endswith(r"\\"):
-                    tex = tex[:-2].rstrip()
-                script = factory.new_tag("script")
-                script["type"] = "math/tex; mode=display" if is_display else "math/tex"
-                script.string = tex
-                img.replace_with(script)
-                formula_count += 1
-                continue
-
         # Choose best image URL
-        if site == "wechat":
-            candidates = [img.get("data-src"), img.get("data-original"), img.get("src")]
-        else:
-            candidates = [img.get("data-original"), img.get("data-actualsrc"), img.get("src")]
+        candidates = [img.get("data-src"), img.get("data-original"), img.get("src")]
 
         chosen = ""
         for cand in candidates:
@@ -287,17 +215,7 @@ def _convert_images_and_math(root: Tag, site: str) -> tuple[int, int]:
         img["src"] = chosen
         normal_img_count += 1
 
-    return (normal_img_count, formula_count)
-
-
-def _unwrap_zhihu_links(root: Tag) -> None:
-    for a in root.find_all("a", href=True):
-        href = a["href"].strip()
-        parsed = urlparse(href)
-        if parsed.netloc.lower() == "link.zhihu.com":
-            qs = parse_qs(parsed.query)
-            if "target" in qs and qs["target"]:
-                a["href"] = unquote(qs["target"][0])
+    return (normal_img_count, 0)
 
 
 def _extract_raw_body_text(root: Tag) -> str:
@@ -707,7 +625,7 @@ def clean_article_html(
     article_url: str,
     keep_promo: bool = False,
 ) -> CleanResult:
-    """Clean raw WeChat/Zhihu body HTML into semantic HTML without altering prose wording."""
+    """Clean raw WeChat body HTML into semantic HTML without altering prose wording."""
     soup = BeautifulSoup(f"<div id='af-root'>{body_html}</div>", "lxml")
     root = soup.find(id="af-root")
     assert root is not None
@@ -736,18 +654,14 @@ def clean_article_html(
     # Strip WeChat line numbers early so raw text snapshot matches prose
     _strip_wechat_code_line_numbers(root)
 
-    # 2. Media placeholders & Zhihu LinkCard
+    # 2. Media placeholders
     _replace_media_embeds(root, site, article_url, media_placeholders)
 
-    # 3. Images and Zhihu math formulas
+    # 3. Images
     raw_img_count, formula_count = _convert_images_and_math(root, site)
 
-    # Snapshot prose text right after denoising, media placeholders, and math extraction
+    # Snapshot prose text right after denoising and media placeholders
     raw_body_text = _extract_raw_body_text(root)
-
-    # 4. Zhihu external link unwrapping
-    if site == "zhihu":
-        _unwrap_zhihu_links(root)
 
     # Code blocks normalization before container flattening
     _convert_code_blocks(root)

@@ -28,20 +28,6 @@ else
 fi
 
 OS_NAME="$(uname -s)"
-if [ "$OS_NAME" = "Darwin" ]; then
-  if [ -d "/Applications/Google Chrome.app" ]; then
-    echo "  - Google Chrome.app: OK"
-  else
-    echo "  - Google Chrome.app: MISSING (browser fallback requires Chrome)" >&2
-  fi
-else
-  if command -v google-chrome >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
-    echo "  - Chrome/Chromium: OK"
-  else
-    echo "  - Chrome/Chromium: MISSING (browser fallback requires Chrome/Chromium)" >&2
-  fi
-fi
-
 if [ -n "${ARTICLE_TO_DOCX_CACHE_DIR:-}" ]; then
   CACHE_BASE="$ARTICLE_TO_DOCX_CACHE_DIR"
 elif [ "$(basename "$(dirname "$SKILL_DIR")")" = "skills" ] && [ -d "$SKILL_DIR/../../../.cache/article-to-docx" ]; then

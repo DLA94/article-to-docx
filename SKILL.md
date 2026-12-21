@@ -1,14 +1,14 @@
 ---
 name: article-to-docx
-version: "1.1.0"
-description: 提取微信公众号文章（mp.weixin.qq.com）或知乎专栏文章（zhuanlan.zhihu.com/p/...）内容，清洗去引流、保留并转码内嵌图片、转换公式与代码块，进行排版与轻度语义优化并逐条记录改动，最终生成排版规范的 Word（.docx）文档。只要用户提供公众号链接、微信文章链接、知乎专栏链接，或提到把文章转 Word、转 doc/docx、提取保存文章归档，都应立即使用此 skill。
+version: "2.0.0"
+description: 提取微信公众号文章（mp.weixin.qq.com）内容，清洗去引流、保留并转码内嵌图片与代码块，进行排版与轻度语义优化并逐条记录改动，最终生成排版规范的 Word（.docx）文档。只要用户提供公众号链接、微信文章链接，或提到把公众号文章转 Word、转 doc/docx、提取保存文章归档，都应立即使用此 skill。
 license: MIT
-compatibility: Python 3.10+, pandoc 3+, rsvg-convert (optional for SVG), Google Chrome/Chromium (optional for browser fallback)
+compatibility: Python 3.10+, pandoc 3+, rsvg-convert (optional for SVG), built-in browser agent (optional for blocked-page fallback)
 ---
 
-# article-to-docx
+# WeChat Article to Docx (article-to-docx)
 
-将微信公众号文章或知乎专栏文章高保真转换为排版规范的 Word（`.docx`）文档（内嵌图片），输出目录保留原文对照版、排版优化版与逐条改动核验报告。
+将微信公众号文章高保真转换为排版规范的 Word（`.docx`）文档（内嵌图片），输出目录保留原文对照版、排版优化版与逐条改动核验报告。
 
 > 本文档中的 `<SKILL_DIR>` 指当前 skill 所在目录（即本 `SKILL.md` 的父目录，例如 `.agents/skills/article-to-docx` 或 `~/.agents/skills/article-to-docx`）。
 
@@ -20,7 +20,7 @@ compatibility: Python 3.10+, pandoc 3+, rsvg-convert (optional for SVG), Google 
 bash "<SKILL_DIR>/scripts/setup.sh"
 ```
 
-脚本会创建 `.venv` 并安装 `requests`、`beautifulsoup4`、`lxml`、`Pillow`、`playwright`，检查本机 `pandoc`、`rsvg-convert` 与 Google Chrome/Chromium，并在 macOS / Linux 下自动下载安装本地 AI 超分工具 `realesrgan-ncnn-vulkan` 到 `~/.cache/article-to-docx/realesrgan/`（若离线未安装则自动回退 Pillow 算法高清化）。浏览器模式复用本机 Chrome，无需额外下载 Playwright Chromium。
+脚本会创建 `.venv` 并安装 `requests`、`beautifulsoup4`、`lxml`、`Pillow`，检查本机 `pandoc` 与 `rsvg-convert`，并在 macOS / Linux 下自动下载安装本地 AI 超分工具 `realesrgan-ncnn-vulkan` 到 `~/.cache/article-to-docx/realesrgan/`（若离线未安装则自动回退 Pillow 算法高清化）。网页被拦截时改用内置浏览器代理（`browser` 子代理 / `/browser`），无需 Playwright 或本机 Chrome。
 
 ## 2. 执行前必问（交互选择）
 
@@ -62,10 +62,20 @@ bash "<SKILL_DIR>/scripts/setup.sh"
 
 可选参数：
 - `--keep-promo`：保留开头/结尾所有疑似引流文案与二维码图片。
-- `--browser auto|always|never`：默认 `auto`（HTTP 被拦截时自动切本机 Chrome，需验证时会弹出可见窗口等待用户手动完成）。
+- `--html-file <path>`：传入预先抓取的完整页面 HTML 文件（例如由内置浏览器代理导出），跳过 HTTP 请求直接解析提取（仅支持单个 URL）。
+
+#### 网页被拦截时的内置浏览器代理回退流程
+
+当 `extract` 返回的 JSON 中某篇文章 `"status": "blocked"` 时，改用内置浏览器代理（`browser` 子代理 / `/browser`）处理：
+
+1. 委派内置 `browser` 子代理打开该文章 URL。
+2. 若出现登录页或安全验证，暂停并提示用户在内置浏览器面板中手动完成登录/验证（绝不绕过或自动破解验证码）。
+3. 待正文元素渲染完成后（微信：`#js_content`），使用 Playwright locator 读取元信息（`#activity-name`、`#js_name`、`#js_author_name`、`#publish_time`）与正文容器 `innerHTML`；若 `innerHTML` 超过单次返回上限（约 10KB），按每块约 `2500` 字符分片返回。
+4. 将获取的元信息与完整正文 `innerHTML` 组装为最小 UTF-8 `.html` 文件（包含 `<div id="js_content">...</div>`），再使用相同的 `--template`、`--indent`、`--hd-images`、`--hd-max-width` 参数重新运行：
+   `convert.py extract "<url>" --html-file "<saved_html_path>" ...`
 - `--max-image-width N`：下载原图后将超过 `N` 像素的静图等比缩放（GIF 保留原动画）。
 - `--hd-max-width N`：开启图片高清化时的目标宽度上限（默认 `1280`，超出此宽度的原图也会自动等比缩放到该上限以控制文档体积）。
-- 说明：抓取阶段会自动尝试将微信（`/640`/`tp=webp` → `/0`）与知乎（`_720w`/`_b` → `_r`）图片 URL 升级为无压缩原图下载（失败时自动回退原 URL）。
+- 说明：抓取阶段会自动尝试将微信（`/640`/`tp=webp` → `/0`）图片 URL 升级为无压缩原图下载（失败时自动回退原 URL）。
 
 读取 stdout 最后一行的 JSON 汇总，获取每篇文章的 `article_dir` 与 `blocks` 路径。
 
@@ -123,7 +133,7 @@ bash "<SKILL_DIR>/scripts/setup.sh"
 - **不使用水平分割线**：输出文档中不使用任何水平分割线（包括标题下边框、模板分割线与正文 `<hr>`）。
 - **行距与段间距规范**：标题（Heading 1–4）段前段后各 0.5 行，正文段前段后为 0 行，全文采用 1.25 倍行距。
 - **字号与字体颜色规范**：正文（含普通段落、列表、引用、行内与块级代码、元信息与文末来源注）统一为五号字（`10.5pt`），全文所有文字颜色统一为纯黑色（`#000000`）。
-- **反爬与验证边界**：绝不绕过或自动破解验证码。遇到微信「环境异常」或知乎登录/安全验证时，脚本会打开可见 Chrome 窗口并等待最多 5 分钟，请提示用户在弹出窗口中手动完成登录或验证，脚本检测到正文后会自动继续并在缓存目录（默认 `~/.cache/article-to-docx/chrome-profile`）复用登录态。
-- **链接范围**：知乎仅支持专栏文章（`zhuanlan.zhihu.com/p/<id>`），不支持问答/想法等链接。
-- **平台渲染差异说明**：部分在线文档平台在导入 Word 时可能重置部分格式（如文字颜色、首行缩进、图片居中）或调整公式展示形式，具体效果以目标平台为准；知乎公式已转为 Word 原生公式对象，可在本地 Word 中直接编辑。
+- **反爬与验证边界**：绝不绕过或自动破解验证码。遇到微信「环境异常」或安全验证时，`extract` 会返回 `"status": "blocked"`；此时改用内置浏览器代理（`browser` 子代理 / `/browser`）打开页面并提示用户在内置浏览器面板中手动完成验证，待正文加载后导出完整 HTML 并通过 `--html-file` 重试提取。
+- **链接范围**：仅支持微信公众号文章（`mp.weixin.qq.com/s/...`）。
+- **平台渲染差异说明**：部分在线文档平台在导入 Word 时可能重置部分格式（如文字颜色、首行缩进、图片居中），具体效果以目标平台为准。
 - **已删除或违规文章**：脚本会直接报错提示原文状态，继续处理批内其余文章。

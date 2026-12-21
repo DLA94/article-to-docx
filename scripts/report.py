@@ -59,7 +59,7 @@ def render_report(
         if vr.polish_drift_ratio is not None:
             lines.append(f"- **原文版 vs 优化版文本留存率**：`{vr.polish_drift_ratio:.2%}`（低于 90% 将触发提醒）")
         lines.append(f"- **图片数量核对**：原文有效图片 `{vr.raw_img_count}` 张 / .docx 内嵌 `{vr.docx_img_count}` 张")
-        lines.append(f"- **知乎公式转换**：`{state.formula_count}` 处 | **清理装饰 SVG**：`{state.removed_svg_count}` 个")
+        lines.append(f"- **清理装饰 SVG**：`{state.removed_svg_count}` 个")
         if not vr.layout_issues:
             lines.append(
                 f"- **排版美观度与循环校验**：✅ 通过（共校验 `{vr.verify_rounds}/{vr.max_verify_rounds}` 轮，无孤立序号、层级冲突、空标题、水平分割线、全角缩进或残留无关介绍）"
